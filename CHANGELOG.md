@@ -5,6 +5,10 @@ updates installed copies through the app itself.
 
 ## Unreleased
 
+Nothing yet.
+
+## 0.1.30 — 14 Dec 2026
+
 ### Added
 - **Phone unlock** in Settings: unlock this Mac's lock screen with your Android phone's fingerprint, powered by
   [Fingit](https://github.com/wajedhossainbd/iStash/releases/tag/fingit). The section shows whether it's on, a QR code
