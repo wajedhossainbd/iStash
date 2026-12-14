@@ -5,7 +5,13 @@ updates installed copies through the app itself.
 
 ## Unreleased
 
-Nothing yet.
+### Added
+- **Phone unlock** in Settings: unlock this Mac's lock screen with your Android phone's fingerprint, powered by
+  [Fingit](https://github.com/wajedhossainbd/iStash/releases/tag/fingit). The section shows whether it's on, a QR code
+  that downloads the Android app, and Set up, Pair, Open Accessibility and Remove. Set up downloads Fingit's files from
+  the `fingit` release, checks them against a fixed SHA-256 and installs them with your password; Remove puts the lock
+  screen back as it was. Your password and Touch ID keep working. Nothing is installed or downloaded until you press
+  Set up.
 
 ## 0.1.27 — 15 Nov 2026
 

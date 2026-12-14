@@ -31,9 +31,10 @@ Android fingerprint unlock of the Mac lock screen). iStash never re-implements F
 - `scripts/fingit-bundle.sh`: builds Fingit and packs that tarball into `dist/`; prints the SHA-256 to paste into
   `fingit.rs`. Upload the tarball and `fingit-android.apk` to the `fingit` release (fixed tag, so the URLs never move).
 
-Before merging, the owner must (a) approve the exceptions to the rules below (a root service, a lock-screen plugin,
-a LAN listener, a download), (b) publish the `fingit` release with both files. Until then Set up says the download
-failed and changes nothing. Never run Set up / Remove on the owner's Mac in tests: Fingit is already installed there.
+The owner approved it on 14 Dec 2026 (exception recorded in `AGENTS.md`), and the `fingit` release is published
+(tarball from Fingit `3f211b5`, debug-signed APK). It is marked "not latest", so `releases/latest` and the updater still
+point at iStash releases; keep it that way when replacing its files. Never run Set up / Remove on the owner's Mac in
+tests: Fingit is already installed there. Next: a release-signed APK from Fingit, then replace it on the release.
 
 ## Next
 
