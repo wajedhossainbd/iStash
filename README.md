@@ -108,7 +108,7 @@ on it. If it saves you an upgrade, [a coffee](https://supportkori.com/wajed) is 
 | --- | --- |
 | **Notch island** | iStash's notifications drop from the top of the screen as a black pill with a neon glow (amber, blue, pink, green, white or RGB), then shrink back. |
 | **Menu-bar panel** | A control-centre panel: live CPU, memory, disk and internet tiles, fan and temperatures, your drives, shortcuts to System Settings, Disk Utility, Activity Monitor, System Information and the camera, and quick toggles for dark mode, keep awake, keep the screen on, lock, empty Trash, desktop icons, the edge widget and Focus. |
-| **Phone unlock** | Unlock the lock screen with your Android phone's fingerprint, powered by Fingit. Scan the QR code in Settings to get the app, then Set up and Pair. Off until you set it up; your password and Touch ID keep working. |
+| **Phone unlock** | Unlock the lock screen with your Android phone's fingerprint, powered by Fingit. Scan the QR code in Settings to get the app, choose Set up, then enter your Mac password and scan the code iStash shows. Off until you set it up; your password and Touch ID keep working. |
 | **Fan control** | Let macOS decide, run the fans at full speed, or set a speed yourself, with every temperature sensor listed. Your password is asked once. |
 | **Edge widget** | A thin glass column on the left or right edge of the screen with CPU, memory, network, disk, fan and drives. Always on, or slides out when you touch the edge. |
 | **Internet** | A live speed gauge with download, upload, ping and jitter; your public IP, provider and location; every past test in one table. |

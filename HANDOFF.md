@@ -20,21 +20,24 @@ Branches: only `main`. Pull requests 1–4 are merged; 5 was closed as a duplica
 session worktrees under `.claude/worktrees/` hold nothing unmerged and can be removed. Start new work on a branch from
 `main`.
 
-## Phone unlock (Fingit), shipped in 0.1.30
+## Phone unlock (Fingit), since 0.1.30; pairing in iStash next release
 
 Settings has a **Phone unlock** section that connects [Fingit](https://github.com/wajedhossainbd/Fingit) (private repo:
 Android fingerprint unlock of the Mac lock screen). iStash never re-implements Fingit; it uses Fingit's own files:
-- `app/src-tauri/src/fingit.rs`: status (files present, `fingitd` listening on 47821), QR code for the APK, and
-  install / pair / remove. Install and remove download `fingit-macos.tar.gz` from the **`fingit` release** of this
-  repo, check it against `FINGIT_SHA256`, and run Fingit's `install-macos.sh` / `uninstall-macos.sh` with the admin
-  prompt (same pattern as the fan helper). Pair opens Terminal on `sudo fingit pair` (it asks for the password on a TTY).
-- `scripts/fingit-bundle.sh`: builds Fingit and packs that tarball into `dist/`; prints the SHA-256 to paste into
-  `fingit.rs`. Upload the tarball and `fingit-android.apk` to the `fingit` release (fixed tag, so the URLs never move).
+- `app/src-tauri/src/fingit.rs`: status (files present, `fingitd` listening on 47821, `canPair` = fingitd 1.1's pair
+  socket exists), QR code for the APK, install / update / remove, and pairing. Install downloads `TARBALL`
+  (`fingit-macos-1.1.0.tar.gz`) from the **`fingit` release** of this repo, checks it against `FINGIT_SHA256`, and runs
+  Fingit's `install-macos.sh` / `uninstall-macos.sh` with the admin prompt (same pattern as the fan helper; the script
+  is safe to run again, which is how Update works). Pairing (`fingit_pair_start/wait/cancel`) sends the login password
+  to `/var/run/fingit-pair.sock` and shows fingitd's QR in a sheet; no Terminal (Fingit `docs/PROTOCOL.md` §2a).
+- `scripts/fingit-bundle.sh <Fingit checkout>`: builds Fingit and packs `dist/fingit-macos-<version>.tar.gz`; prints
+  the SHA-256. Upload it under that name (older files stay for older iStash copies), replace `fingit-android.apk`,
+  and update `TARBALL` and `FINGIT_SHA256` together.
 
-The owner approved it on 14 Dec 2026 (exception recorded in `AGENTS.md`), and the `fingit` release is published
-(tarball from Fingit `3f211b5`, debug-signed APK). It is marked "not latest", so `releases/latest` and the updater still
-point at iStash releases; keep it that way when replacing its files. Never run Set up / Remove on the owner's Mac in
-tests: Fingit is already installed there. Next: a release-signed APK from Fingit, then replace it on the release.
+The owner approved it on 14 Dec 2026 (exception recorded in `AGENTS.md`). The `fingit` release (marked "not latest", so
+`releases/latest` and the updater still point at iStash releases) holds `fingit-macos.tar.gz` (Fingit 1.0, for 0.1.30),
+`fingit-macos-1.1.0.tar.gz` (Fingit 1.1.0 from Fingit PR 1, branch `claude/feat/easy-pairing`) and the 1.1.0 APK
+(debug-signed). Never run Set up / Update / Remove on the owner's Mac in tests. Next: a release-signed APK.
 
 ## Next
 

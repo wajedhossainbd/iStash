@@ -5,7 +5,12 @@ updates installed copies through the app itself.
 
 ## Unreleased
 
-Nothing yet.
+### Changed
+- **Pair your phone without Terminal.** Phone unlock's Pair now asks for your Mac password in iStash itself, shows
+  the code to scan right there, and tells you when the phone is paired. Set up goes straight on to pairing. If you set
+  up phone unlock with 0.1.30, Settings offers **Update** first (Fingit 1.1.0, checked before it installs).
+- The Fingit Android app is redesigned: a step-by-step first run, clearer Unlock and Lock, plain messages, and an
+  About page with the iStash download link.
 
 ## 0.1.30 — 14 Dec 2026
 

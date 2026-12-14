@@ -23,7 +23,7 @@ const RELEASE: &str = "https://github.com/wajedhossainbd/iStash/releases/downloa
 /// Each Fingit version gets its own file name, so older iStash copies keep finding the file their hash matches.
 const TARBALL: &str = "fingit-macos-1.1.0.tar.gz";
 /// Made by `scripts/fingit-bundle.sh`; change it together with TARBALL.
-const FINGIT_SHA256: &str = "2feed7ff9ca5c8c65d8a24c45fec773e16e17a6227c245f1c30360cd13afba81";
+const FINGIT_SHA256: &str = "8b421b9d061f4c470ff8b7bc7443355d61769f8d1f95bde90cc454b3ed0942dc";
 
 /// Installed, running, whether it can pair from iStash (older Fingit can't), and the Android app's QR code.
 #[tauri::command(async)]
