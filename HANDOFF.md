@@ -20,6 +20,21 @@ Branches: only `main`. Pull requests 1–4 are merged; 5 was closed as a duplica
 session worktrees under `.claude/worktrees/` hold nothing unmerged and can be removed. Start new work on a branch from
 `main`.
 
+## Phone unlock (Fingit), branch `claude/feat/fingit-unlock`
+
+Settings has a **Phone unlock** section that connects [Fingit](https://github.com/wajedhossainbd/Fingit) (private repo:
+Android fingerprint unlock of the Mac lock screen). iStash never re-implements Fingit; it uses Fingit's own files:
+- `app/src-tauri/src/fingit.rs`: status (files present, `fingitd` listening on 47821), QR code for the APK, and
+  install / pair / remove. Install and remove download `fingit-macos.tar.gz` from the **`fingit` release** of this
+  repo, check it against `FINGIT_SHA256`, and run Fingit's `install-macos.sh` / `uninstall-macos.sh` with the admin
+  prompt (same pattern as the fan helper). Pair opens Terminal on `sudo fingit pair` (it asks for the password on a TTY).
+- `scripts/fingit-bundle.sh`: builds Fingit and packs that tarball into `dist/`; prints the SHA-256 to paste into
+  `fingit.rs`. Upload the tarball and `fingit-android.apk` to the `fingit` release (fixed tag, so the URLs never move).
+
+Before merging, the owner must (a) approve the exceptions to the rules below (a root service, a lock-screen plugin,
+a LAN listener, a download), (b) publish the `fingit` release with both files. Until then Set up says the download
+failed and changes nothing. Never run Set up / Remove on the owner's Mac in tests: Fingit is already installed there.
+
 ## Next
 
 In this order, unless the owner says otherwise:

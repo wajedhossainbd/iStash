@@ -3,7 +3,7 @@ import type { Drive, Folder, Forecast, Metrics, Plan, State, Check } from './api
 import { esc, gb, tb, day, clock, ago, list, icon, appIcon, button, pill, seg, capacity, sparkline, banner, empty, skeletonRows, progress, steps, toggle, forecastChart, dialog } from './ui';
 
 export type Route = 'overview' | 'offload' | 'drives' | 'memory' | 'internet' | 'clean' | 'settings' | 'onboarding' | 'popover' | 'widget';
-export type Dialog = { type: 'move' | 'back' | 'check' | 'how' | 'why' | 'apfs' | 'eject' | 'quit-app' | 'clean' | 'trash' | 'desktop'; id?: string; drive?: string; plan?: Plan; check?: Check; justRecorded?: boolean };
+export type Dialog = { type: 'move' | 'back' | 'check' | 'how' | 'why' | 'apfs' | 'eject' | 'quit-app' | 'clean' | 'trash' | 'desktop' | 'fingit-install' | 'fingit-remove'; id?: string; drive?: string; plan?: Plan; check?: Check; justRecorded?: boolean };
 export interface Ui { route: Route; dialog: Dialog | null; offloadTab: 'suggested' | 'stowed' | 'all'; onboardStep: number; onboardDrive: string | null; busy: boolean; drive: string | null; serverOpen?: boolean; serverQuery?: string; serverIndex?: number; searching?: boolean; fanManual?: boolean; fanRpm?: number; fanBusy?: boolean; temps?: boolean }
 /** s is null while the first state is loading; down when the helper can't be reached. */
 export interface View { s: State | null; m: Metrics | null; ui: Ui; down: boolean; icon: (path?: string) => string | null }
@@ -543,8 +543,24 @@ export function settings(v: View) {
       ${row('Warn before I eject a drive that apps still need', 'Names the apps and offers to quit them first.', toggle('ejectGuard', st.ejectGuard, 'Warn before I eject a drive that apps still need'))}
       ${row('Journal', `<span class="mono">${esc(s.journalPath)}</span>`, button('Show in Finder', 'open', { id: 'journal' }))}
     </div></section>
+    ${s.fingit ? phoneUnlock(s.fingit, row) : ''}
     <section><h2>Privacy</h2><div class="group">${row('No account, no analytics', '', '')}</div></section>
   </div></div>`;
+}
+
+// Phone unlock, powered by Fingit: the Android app's download QR first, then set up, pair, and remove.
+function phoneUnlock(f: NonNullable<State['fingit']>, row: (title: string, note: string, control: string) => string) {
+  const status = f.running ? pill('ok', 'On') : f.installed ? pill('warn', 'Not running') : pill('neutral', 'Off');
+  const qr = `<img class="fingit-qr" alt="QR code that downloads the Fingit Android app" src="data:image/svg+xml;utf8,${encodeURIComponent(f.apkQr)}">`;
+  return `<section><h2>Phone unlock</h2><div class="group">
+      ${row('Unlock this Mac with your phone’s fingerprint', 'Powered by Fingit, for Android. Your password and Touch ID keep working.', status)}
+      ${row('Get the Android app', 'Scan with your phone’s camera, then install Fingit.', qr)}
+      ${f.installed ? `
+      ${row('Pair a phone', 'Terminal asks for your login password, then shows a code to scan in Fingit.', button('Pair…', 'fingit-pair'))}
+      ${row('Unlock without pressing a key', 'Allow fingitd in Accessibility.', button('Open Accessibility…', 'open', { id: 'accessibility' }))}
+      ${row('Remove phone unlock', 'Puts the lock screen back as it was.', button('Remove…', 'fingit-remove'))}`
+      : row('Set up', 'Installs Fingit’s unlock service. macOS asks for your password.', button('Set up…', 'fingit-install', { kind: 'primary' }))}
+    </div></section>`;
 }
 
 // ---------- Onboarding ----------
@@ -787,6 +803,12 @@ export function dialogFor(v: View) {
       return dialog({ title: `Remove ${gb(sum(picked))} of temporary files?`, buttons: close() + button('Remove', 'confirm-clean', { kind: 'primary' }),
         body: `<ul>${picked.map((i) => `<li>${esc(i.name)}: ${gb(i.size)}</li>`).join('')}</ul><p>They are deleted for good, not moved to the Trash. Apps rebuild what they need, so the first launch afterwards can be slower.</p>` });
     }
+    case 'fingit-install':
+      return dialog({ title: 'Set up phone unlock?', buttons: close() + button('Set up', 'confirm-fingit-install', { kind: 'primary' }),
+        body: `<ul><li>Downloads Fingit from iStash’s releases and checks it before anything runs.</li><li>Installs its unlock service, which listens for your paired phone on this network (port 47821).</li><li>Adds a phone-unlock step to the lock screen. Your password and Touch ID keep working.</li></ul><p>macOS asks for your password. Remove phone unlock in Settings puts everything back.</p>` });
+    case 'fingit-remove':
+      return dialog({ title: 'Remove phone unlock?', buttons: close() + button('Remove', 'confirm-fingit-remove', { kind: 'primary' }),
+        body: '<p>Stops Fingit’s service, removes it, and puts the lock screen back as it was. Paired phones stop working. macOS asks for your password.</p>' });
     case 'quit-app': {
       const a = [...s.memApps, ...(s.cpuApps ?? [])].find((x) => x.id === d.id);
       if (!a) return '';

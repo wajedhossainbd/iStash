@@ -177,9 +177,11 @@ export function createReal(invoke: Invoke): Api {
     invoke('set_guard', { on: s.settings.ejectGuard }).catch(() => {});
     invoke('widget_mode', { mode: s.settings.widget, left: s.settings.widgetSide === 'left' }).catch(() => {});
     islandLook();
+    fingitStatus();
     invoke<{ camera: boolean; fans: boolean }>('permissions_status').then((p) => { Object.assign(s.permissions, p); emit(); }, () => {});
   }
 
+  function fingitStatus() { return invoke<State['fingit']>('fingit_status').then((f) => { s.fingit = f; emit(); }, () => {}); }
   function islandLook() { invoke('set_island', { on: s.settings.island, glow: s.settings.islandGlow, secs: s.settings.islandSecs }).catch(() => {}); }
   const cleanScan = async () => { s.clean.items = await invoke<CleanItem[]>('clean_scan', { days: s.settings.cleanAge }); emit(); };
   const clean = async (kinds: string[]) => {
@@ -312,6 +314,9 @@ export function createReal(invoke: Invoke): Api {
     async keepScreen(on) { s.sys!.screenOn = await invoke<boolean>('keep_screen', { on }).catch((e) => { throw new Error(String(e)); }); emit(); },
     async keepAwake(on) { s.sys!.awake = await invoke<boolean>('keep_awake', { on }).catch((e) => { throw new Error(String(e)); }); emit(); },
     async lockScreen() { await invoke('lock_screen').catch((e) => { throw new Error(`macOS didn’t lock the screen: ${e}`); }); },
+    async fingit(action) {
+      try { await invoke('fingit_action', { action }); } catch (e) { throw new Error(String(e)); } finally { await fingitStatus(); }
+    },
     async emptyTrash() { await invoke('empty_trash').catch((e) => { throw new Error(`Finder didn’t empty the Trash: ${e}`); }); },
     async desktopIcons(show) { s.sys!.desktopIcons = await invoke<boolean>('set_desktop_icons', { show }).catch((e) => { throw new Error(String(e)); }); emit(); },
     async focus(appPath) { await invoke('focus', { path: appPath }); s.focus = appPath; emit(); },
