@@ -1,15 +1,28 @@
 //! File-system primitives for the mover: volume facts, clone-aware copy, content verification.
 
 use crate::{Fail, Result};
+#[cfg(unix)]
 use libc::{c_char, c_int, c_void};
+#[cfg(unix)]
 use std::collections::hash_map::{Entry, HashMap};
+#[cfg(unix)]
 use std::ffi::{CStr, CString, OsStr};
 use std::fs::File;
 use std::io;
+#[cfg(unix)]
 use std::os::fd::AsRawFd;
+#[cfg(unix)]
 use std::os::unix::ffi::OsStrExt;
+#[cfg(unix)]
 use std::os::unix::fs::{FileTypeExt, MetadataExt};
 use std::path::{Path, PathBuf};
+
+#[cfg(windows)]
+use win::unprotect;
+#[cfg(windows)]
+pub use win::{copy_tree, junction, volume};
+#[cfg(windows)]
+mod win;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Volume {
@@ -24,17 +37,105 @@ pub struct Volume {
 }
 
 impl Volume {
-    /// Can hold app data behind a link: APFS or Mac OS Extended, writable.
+    /// Can hold app data behind a link: APFS or Mac OS Extended (Windows: NTFS or ReFS), writable.
     pub fn can_hold(&self) -> bool {
-        matches!(self.fstype.as_str(), "apfs" | "hfs") && !self.readonly
+        matches!(self.fstype.as_str(), "apfs" | "hfs" | "NTFS" | "ReFS") && !self.readonly
     }
 }
 
+/// The file systems [`Volume::can_hold`] accepts, as the user knows them.
+pub const HOLDING_FS: &str =
+    if cfg!(windows) { "an NTFS drive" } else { "an APFS or Mac OS Extended drive" };
+
+/// Where connected drives are mounted: `/Volumes/<name>` on macOS, `<letter>:\` on Windows (name `E:`).
+pub fn drive_root(name: &str) -> PathBuf {
+    if cfg!(windows) {
+        PathBuf::from(format!("{name}\\"))
+    } else {
+        Path::new("/Volumes").join(name)
+    }
+}
+
+/// Is `dir` the top folder of a drive (where deleting empty folders upward must stop)?
+pub fn is_drive_root(dir: &Path) -> bool {
+    if cfg!(windows) {
+        dir.parent().is_none()
+    } else {
+        dir.parent() == Some(Path::new("/Volumes"))
+    }
+}
+
+/// Is `drive` the mount point of a connected drive other than the startup disk?
+pub fn is_other_drive(drive: &Path, vol: &Volume) -> bool {
+    if cfg!(windows) {
+        let system = std::env::var_os("SystemDrive").map(|d| drive_root(&d.to_string_lossy()));
+        vol.mount == drive && system.is_none_or(|s| s != drive)
+    } else {
+        drive.starts_with("/Volumes")
+            && vol.mount == drive
+            && drive.canonicalize().is_ok_and(|r| r != Path::new("/"))
+    }
+}
+
+/// Leave a link at `link` to the folder `target`: a symbolic link on macOS, a junction on Windows (which
+/// needs no admin rights or Developer Mode, and which every program follows like the folder itself).
+pub fn link(target: &Path, link: &Path) -> io::Result<()> {
+    #[cfg(unix)]
+    return std::os::unix::fs::symlink(target, link);
+    #[cfg(windows)]
+    return junction(target, link);
+}
+
+/// Remove a link left by [`link`], never what it points to.
+pub fn unlink(link: &Path) -> io::Result<()> {
+    if cfg!(windows) {
+        std::fs::remove_dir(link) // a junction is a folder entry; removing it leaves the target alone
+    } else {
+        std::fs::remove_file(link)
+    }
+}
+
+/// Where a link points, as a plain path (Windows reports junction targets as `\\?\E:\…`).
+pub fn read_link(link: &Path) -> io::Result<PathBuf> {
+    std::fs::read_link(link).map(|t| read_link_text(&t))
+}
+
+/// A link target without Windows' verbatim `\\?\` prefix (unchanged elsewhere).
+pub fn read_link_text(t: &Path) -> PathBuf {
+    match t.to_str().and_then(|s| s.strip_prefix(r"\\?\")) {
+        Some(rest) if cfg!(windows) && !rest.starts_with("UNC") => PathBuf::from(rest),
+        _ => t.to_path_buf(),
+    }
+}
+
+/// FIFOs and sockets: never copied (the program that uses one makes it again).
+#[cfg_attr(windows, allow(unused_variables))]
+fn is_special(ft: &std::fs::FileType) -> bool {
+    #[cfg(unix)]
+    return ft.is_fifo() || ft.is_socket();
+    #[cfg(windows)]
+    false
+}
+
+/// Modified time in seconds since 1970.
+fn mtime(m: &std::fs::Metadata) -> i64 {
+    #[cfg(unix)]
+    return m.mtime();
+    #[cfg(windows)]
+    return m
+        .modified()
+        .ok()
+        .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+        .map_or(0, |d| d.as_secs() as i64);
+}
+
+#[cfg(unix)]
 fn cpath(p: &Path) -> Result<CString> {
     CString::new(p.as_os_str().as_bytes()).map_err(|_| Fail(format!("Bad path: {}", p.display())))
 }
 
 /// The volume a path lives on.
+#[cfg(unix)]
 pub fn volume(path: &Path) -> Result<Volume> {
     let c = cpath(path)?;
     // SAFETY: statfs fills the zeroed struct; c is a valid NUL-terminated path.
@@ -59,6 +160,7 @@ pub fn volume(path: &Path) -> Result<Volume> {
 ///
 /// Returns what was left out, relative to `src`: sockets and FIFOs, which cannot be copied (the
 /// program that uses one makes it again). Errors name the file they happened on.
+#[cfg(unix)]
 pub fn copy_tree(src: &Path, dst: &Path) -> io::Result<Vec<PathBuf>> {
     // copyfile would copy into an existing folder (as dst/<name>) rather than fail, so check first.
     if lexists(dst) {
@@ -91,6 +193,7 @@ pub fn copy_tree(src: &Path, dst: &Path) -> io::Result<Vec<PathBuf>> {
     }
 }
 
+#[cfg(unix)]
 struct CopyRun {
     root: PathBuf,
     skipped: Vec<PathBuf>,
@@ -99,6 +202,7 @@ struct CopyRun {
     err: Option<io::Error>,
 }
 
+#[cfg(unix)]
 extern "C" fn on_entry(
     what: c_int,
     stage: c_int,
@@ -131,7 +235,7 @@ extern "C" fn on_entry(
     let (Some(src), Some(dst)) = (src, dst) else { return libc::COPYFILE_CONTINUE };
     let Ok(m) = src.symlink_metadata() else { return libc::COPYFILE_CONTINUE };
     let ft = m.file_type();
-    if ft.is_fifo() || ft.is_socket() {
+    if is_special(&ft) {
         run.skipped.push(src.strip_prefix(&run.root).unwrap_or(&src).into());
         return libc::COPYFILE_SKIP;
     }
@@ -179,10 +283,10 @@ fn walk(root: &Path, rel: &Path, t: &mut Tree, h: &mut blake3::Hasher) -> io::Re
         let rel = rel.join(e.file_name());
         let m = e.metadata()?; // does not follow links
         let ft = m.file_type();
-        if ft.is_fifo() || ft.is_socket() {
+        if is_special(&ft) {
             continue; // never copied (see copy_tree)
         }
-        h.update(rel.as_os_str().as_bytes());
+        h.update(rel.as_os_str().as_encoded_bytes());
         h.update(&[0]);
         if ft.is_dir() {
             h.update(b"d");
@@ -190,26 +294,26 @@ fn walk(root: &Path, rel: &Path, t: &mut Tree, h: &mut blake3::Hasher) -> io::Re
             continue;
         }
         t.files += 1;
-        t.bytes += m.size();
+        t.bytes += m.len();
         let content = if ft.is_file() {
             h.update(b"f");
-            h.update(&m.size().to_le_bytes());
+            h.update(&m.len().to_le_bytes());
             let c = hash_file(&root.join(&rel))?;
             h.update(c.as_bytes());
             c
         } else if ft.is_symlink() {
             h.update(b"l");
             let target = std::fs::read_link(root.join(&rel))?;
-            h.update(target.as_os_str().as_bytes());
-            blake3::hash(target.as_os_str().as_bytes())
+            h.update(target.as_os_str().as_encoded_bytes());
+            blake3::hash(target.as_os_str().as_encoded_bytes())
         } else {
             h.update(b"?");
             continue;
         };
         t.items.push(crate::manifest::Item {
             path: rel.to_string_lossy().into_owned(),
-            size: m.size(),
-            mtime: m.mtime(),
+            size: m.len(),
+            mtime: mtime(&m),
             hash: content.to_hex().to_string(),
         });
     }
@@ -219,7 +323,12 @@ fn walk(root: &Path, rel: &Path, t: &mut Tree, h: &mut blake3::Hasher) -> io::Re
 fn hash_file(p: &Path) -> io::Result<blake3::Hash> {
     let f = File::open(p)?;
     // SAFETY: plain fcntl on an open fd; failure only means the page cache may be used.
-    unsafe { libc::fcntl(f.as_raw_fd(), libc::F_NOCACHE, 1) };
+    // shortcut: Windows reads through the cache (unbuffered reads need sector-aligned buffers); add when a
+    // drive is seen to lie about what it stored.
+    #[cfg(unix)]
+    unsafe {
+        libc::fcntl(f.as_raw_fd(), libc::F_NOCACHE, 1)
+    };
     let mut h = blake3::Hasher::new();
     h.update_reader(&f)?;
     Ok(h.finalize())
@@ -253,15 +362,18 @@ pub fn remove_tree(p: &Path) -> io::Result<()> {
     }
 }
 
+#[cfg(unix)]
 extern "C" {
     fn acl_init(count: c_int) -> *mut c_void;
     fn acl_set_link_np(path: *const c_char, kind: c_int, acl: *mut c_void) -> c_int;
     fn acl_free(obj: *mut c_void) -> c_int;
 }
+#[cfg(unix)]
 const ACL_TYPE_EXTENDED: c_int = 0x100;
 
 /// Drop ACLs and the user lock from everything under `p`, never following links: `chmod -R -N`
 /// follows links inside the tree and would strip the protection of files outside it.
+#[cfg(unix)]
 fn unprotect(p: &Path) -> io::Result<()> {
     use std::os::macos::fs::MetadataExt as _;
     let m = p.symlink_metadata()?;
@@ -288,10 +400,14 @@ fn unprotect(p: &Path) -> io::Result<()> {
 
 /// Make a rename or link in `dir` durable before the journal says it happened.
 pub fn sync_dir(dir: &Path) {
+    // Windows: NTFS journals renames itself, and a folder cannot be opened for flushing without admin rights.
+    #[cfg(unix)]
     if let Ok(f) = File::open(dir) {
         // SAFETY: fsync on an open fd.
         unsafe { libc::fsync(f.as_raw_fd()) };
     }
+    #[cfg(windows)]
+    let _ = dir;
 }
 
 /// Whether something (even a dangling link) exists at `p`.
@@ -306,7 +422,7 @@ pub fn sibling(path: &Path, suffix: &str) -> PathBuf {
     PathBuf::from(s)
 }
 
-#[cfg(test)]
+#[cfg(all(test, unix))]
 mod tests {
     use super::*;
     use std::fs;

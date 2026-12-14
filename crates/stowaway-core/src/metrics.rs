@@ -3,10 +3,13 @@
 
 use crate::forecast::Sample;
 use crate::fsx;
+#[cfg(not(windows))]
 use crate::procs::{self, app_of};
 use serde::Serialize;
 use std::collections::HashMap;
+#[cfg(not(windows))]
 use std::ffi::{c_void, CStr};
+#[cfg(not(windows))]
 use std::path::Path;
 use std::time::{Instant, SystemTime, UNIX_EPOCH};
 
@@ -58,6 +61,7 @@ impl Snapshot {
     }
 }
 
+#[cfg(not(windows))]
 fn sysctl<T: Copy>(name: &CStr) -> Option<T> {
     let mut v = std::mem::MaybeUninit::<T>::uninit();
     let mut len = std::mem::size_of::<T>();
@@ -67,6 +71,7 @@ fn sysctl<T: Copy>(name: &CStr) -> Option<T> {
     (r == 0 && len == std::mem::size_of::<T>()).then(|| unsafe { v.assume_init() })
 }
 
+#[cfg(not(windows))]
 fn cpu_ticks(host: libc::mach_port_t) -> Option<[u64; 4]> {
     // SAFETY: host_statistics fills a host_cpu_load_info of HOST_CPU_LOAD_INFO_COUNT integers.
     let mut info: libc::host_cpu_load_info = unsafe { std::mem::zeroed() };
@@ -78,6 +83,7 @@ fn cpu_ticks(host: libc::mach_port_t) -> Option<[u64; 4]> {
 
 /// Bytes received and sent on Ethernet/Wi-Fi interfaces (`en*`).
 /// shortcut: sums every en* interface instead of following the default route; fine for one active link.
+#[cfg(not(windows))]
 fn net_bytes() -> (u64, u64) {
     let (mut rx, mut tx) = (0u64, 0u64);
     let mut ifap: *mut libc::ifaddrs = std::ptr::null_mut();
@@ -107,8 +113,9 @@ fn net_bytes() -> (u64, u64) {
 }
 
 /// pid → (app name, CPU time in ns, resident bytes) for every process we may read.
-type ProcUsage = HashMap<i32, (String, u64, u64)>;
+pub(crate) type ProcUsage = HashMap<i32, (String, u64, u64)>;
 
+#[cfg(not(windows))]
 fn proc_usage(ns_per_tick: f64) -> ProcUsage {
     let mut pids = vec![0i32; 4096];
     // SAFETY: the buffer holds pids.len() pids; the call returns how many it wrote.
@@ -141,8 +148,10 @@ struct Prev {
 }
 
 pub struct Sampler {
+    #[cfg(not(windows))]
     host: libc::mach_port_t,
     ncpu: f64,
+    #[cfg(not(windows))]
     ns_per_tick: f64,
     prev: Option<Prev>,
 }
@@ -154,6 +163,12 @@ impl Default for Sampler {
 }
 
 impl Sampler {
+    #[cfg(windows)]
+    pub fn new() -> Sampler {
+        Sampler { ncpu: std::thread::available_parallelism().map_or(1, |n| n.get()) as f64, prev: None }
+    }
+
+    #[cfg(not(windows))]
     #[allow(deprecated)] // libc points to the mach2 crate for these; not worth a dependency for two calls
     pub fn new() -> Sampler {
         let mut tb = libc::mach_timebase_info { numer: 1, denom: 1 };
@@ -171,14 +186,15 @@ impl Sampler {
     /// One reading. Rates (CPU, network, per-app CPU) cover the time since the previous call.
     pub fn sample(&mut self) -> Snapshot {
         let now = Instant::now();
-        let ticks = cpu_ticks(self.host).unwrap_or_default();
-        let net = net_bytes();
-        let procs = proc_usage(self.ns_per_tick);
-        let swap: libc::xsw_usage = sysctl(c"vm.swapusage").unwrap_or(unsafe { std::mem::zeroed() });
-        let mut load = [0f64; 3];
-        // SAFETY: fills up to 3 doubles.
-        unsafe { libc::getloadavg(load.as_mut_ptr(), 3) };
-        let swap_dir = if Path::new("/System/Volumes/VM").exists() { "/System/Volumes/VM" } else { "/" };
+        #[cfg(windows)]
+        let (ticks, net, procs, sys) = (win::cpu_ticks(), win::net_bytes(), win::proc_usage(), win::system());
+        #[cfg(not(windows))]
+        let (ticks, net, procs, sys) = (
+            cpu_ticks(self.host).unwrap_or_default(),
+            net_bytes(),
+            proc_usage(self.ns_per_tick),
+            self.system(),
+        );
 
         let (mut cpu_pct, mut net_in, mut net_out) = (0.0, 0.0, 0.0);
         let mut apps: HashMap<String, AppUse> = HashMap::new();
@@ -194,10 +210,9 @@ impl Sampler {
         }
         if let Some(Prev { ticks: pt, net: pn, .. }) = &self.prev {
             let d: Vec<u64> = (0..4).map(|i| ticks[i].saturating_sub(pt[i])).collect();
-            let busy = d[libc::CPU_STATE_USER as usize]
-                + d[libc::CPU_STATE_SYSTEM as usize]
-                + d[libc::CPU_STATE_NICE as usize];
-            let all = busy + d[libc::CPU_STATE_IDLE as usize];
+            // ticks are [user, system, idle, nice], as macOS orders them.
+            let busy = d[0] + d[1] + d[3];
+            let all = busy + d[2];
             cpu_pct = if all > 0 { busy as f64 * 100.0 / all as f64 } else { 0.0 };
             if dt > 0.0 {
                 // if_data counters are 32-bit and wrap.
@@ -211,6 +226,27 @@ impl Sampler {
         Snapshot {
             t: SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_secs_f64(),
             cpu_pct,
+            load1: sys.load1,
+            mem_total: sys.mem_total,
+            mem_free_pct: sys.mem_free_pct,
+            pressure: sys.pressure,
+            swap_used: sys.swap_used,
+            swap_total: sys.swap_total,
+            disk_free: fsx::volume(&sys.swap_dir).map(|v| v.free).unwrap_or(0),
+            net_in_bps: net_in,
+            net_out_bps: net_out,
+            apps,
+        }
+    }
+
+    #[cfg(not(windows))]
+    fn system(&self) -> System {
+        let swap: libc::xsw_usage = sysctl(c"vm.swapusage").unwrap_or(unsafe { std::mem::zeroed() });
+        let mut load = [0f64; 3];
+        // SAFETY: fills up to 3 doubles.
+        unsafe { libc::getloadavg(load.as_mut_ptr(), 3) };
+        let swap_dir = if Path::new("/System/Volumes/VM").exists() { "/System/Volumes/VM" } else { "/" };
+        System {
             load1: load[0],
             mem_total: sysctl::<u64>(c"hw.memsize").unwrap_or(0),
             mem_free_pct: sysctl::<i32>(c"kern.memorystatus_level").unwrap_or(0) as f64,
@@ -221,13 +257,25 @@ impl Sampler {
             },
             swap_used: swap.xsu_used,
             swap_total: swap.xsu_total,
-            disk_free: fsx::volume(Path::new(swap_dir)).map(|v| v.free).unwrap_or(0),
-            net_in_bps: net_in,
-            net_out_bps: net_out,
-            apps,
+            swap_dir: swap_dir.into(),
         }
     }
 }
+
+/// Whole-system memory figures of one sample.
+struct System {
+    load1: f64,
+    mem_total: u64,
+    mem_free_pct: f64,
+    pressure: Pressure,
+    swap_used: u64,
+    swap_total: u64,
+    /// Where the swap (Windows: page) file lives, for the free space that lets it grow.
+    swap_dir: std::path::PathBuf,
+}
+
+#[cfg(windows)]
+mod win;
 
 /// Per-app bytes/sec from `nettop -L 2 -d` (the second block holds the deltas), biggest first, top 6.
 /// nettop cuts names to 15 characters ("Google Chrome H"), so `names` ({pid: app}) gives the full name.
@@ -255,6 +303,14 @@ pub fn parse_nettop(text: &str, names: &HashMap<i32, String>) -> Vec<(String, u6
 }
 
 /// Per-app network rates over one second (runs `nettop`, so call it only while someone is looking).
+/// shortcut: Windows reads per-app traffic only through admin-only event tracing; it shows none until a
+/// helper exists.
+#[cfg(windows)]
+pub fn app_network() -> Vec<(String, u64, u64)> {
+    Vec::new()
+}
+
+#[cfg(not(windows))]
 pub fn app_network() -> Vec<(String, u64, u64)> {
     let apps = procs::open_apps();
     let names = procs::process_table().into_iter().map(|p| (p.pid, procs::app_or_program(&p.cmd, &apps).0)).collect();
@@ -288,6 +344,7 @@ mod tests {
         assert!(b.apps.iter().any(|a| a.rss > 0), "own processes readable");
     }
 
+    #[cfg(unix)]
     fn thread_cpu_ns() -> u64 {
         let mut ts = libc::timespec { tv_sec: 0, tv_nsec: 0 };
         // SAFETY: fills ts.
@@ -296,6 +353,7 @@ mod tests {
     }
 
     /// The agent samples every 2 s; under 1% CPU means each sample costs < 20 ms of CPU.
+    #[cfg(unix)]
     #[test]
     fn sampling_costs_under_one_percent() {
         let mut s = Sampler::new();

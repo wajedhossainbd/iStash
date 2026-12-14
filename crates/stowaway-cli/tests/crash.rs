@@ -1,3 +1,4 @@
+#![cfg(target_os = "macos")] // drives are disk images made with hdiutil
 //! Kill the mover at every step (SIGKILL, like a crash or power loss), then recover: the data must be
 //! identical and in exactly one place. Runs the real CLI binary with HOME inside a temporary disk image.
 

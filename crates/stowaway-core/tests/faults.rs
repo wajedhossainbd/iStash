@@ -1,3 +1,4 @@
+#![cfg(target_os = "macos")] // drives are disk images made with hdiutil
 //! Fault injection on temporary disk images. Every case must leave the data in exactly one valid place:
 //! either the original untouched (and nothing left on the drive), or moved and linked.
 

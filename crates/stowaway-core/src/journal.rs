@@ -5,7 +5,6 @@ use crate::Result;
 use serde::{Deserialize, Serialize};
 use std::fs::OpenOptions;
 use std::io::Write;
-use std::os::unix::fs::FileExt;
 use std::path::{Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -49,15 +48,31 @@ pub struct Entry {
     pub ts: u64,
 }
 
+/// Stowaway's own data folder: the journal, manifests and remembered state.
+pub fn data_dir(home: &Path) -> PathBuf {
+    if cfg!(windows) {
+        home.join("AppData/Roaming/Stowaway")
+    } else {
+        home.join("Library/Application Support/Stowaway")
+    }
+}
+
+fn read_at(f: &std::fs::File, buf: &mut [u8], at: u64) -> std::io::Result<usize> {
+    #[cfg(unix)]
+    return std::os::unix::fs::FileExt::read_at(f, buf, at);
+    #[cfg(windows)]
+    return std::os::windows::fs::FileExt::seek_read(f, buf, at);
+}
+
 #[derive(Debug, Clone)]
 pub struct Journal {
     pub path: PathBuf,
 }
 
 impl Journal {
-    /// `~/Library/Application Support/Stowaway/journal.jsonl`.
+    /// `~/Library/Application Support/Stowaway/journal.jsonl` (Windows: `%APPDATA%\\Stowaway\\journal.jsonl`).
     pub fn for_home(home: &Path) -> Self {
-        Journal { path: home.join("Library/Application Support/Stowaway/journal.jsonl") }
+        Journal { path: data_dir(home).join("journal.jsonl") }
     }
 
     pub fn new_id() -> String {
@@ -80,7 +95,8 @@ impl Journal {
         let mut f = OpenOptions::new().create(true).read(true).append(true).open(&self.path)?;
         // A line torn by a crash has no newline; start a fresh line so this entry is not lost with it.
         let mut last = [0u8; 1];
-        let torn = f.metadata()?.len() > 0 && f.read_at(&mut last, f.metadata()?.len() - 1)? == 1 && last[0] != b'\n';
+        let len = f.metadata()?.len();
+        let torn = len > 0 && read_at(&f, &mut last, len - 1)? == 1 && last[0] != b'\n';
         let mut line = if torn { "\n".to_string() } else { String::new() };
         line.push_str(&serde_json::to_string(&e).expect("entry serializes"));
         line.push('\n');

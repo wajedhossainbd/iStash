@@ -1,3 +1,4 @@
+#![cfg(target_os = "macos")] // drives are disk images made with hdiutil
 //! Drive map and eject guard against a temporary disk image that is detached and reattached.
 
 mod common;

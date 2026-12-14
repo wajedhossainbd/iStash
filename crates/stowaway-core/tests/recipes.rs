@@ -1,3 +1,4 @@
+#![cfg(target_os = "macos")] // the macOS recipes; tests/windows.rs checks the Windows ones
 //! One check per app recipe: verdict, owner, "is it open" detection, and that the scanner applies it.
 
 use std::collections::HashSet;

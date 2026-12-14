@@ -86,7 +86,7 @@ pub fn docker_moved(table: &[Proc], state_file: &Path) -> Option<Moved> {
 
 /// Where `docker_moved` remembers Docker's disk.
 pub fn docker_state_file(home: &Path) -> PathBuf {
-    home.join("Library/Application Support/Stowaway/docker-disk")
+    crate::journal::data_dir(home).join("docker-disk")
 }
 
 /// Connected drives, plus drives that moved folders need but that are not connected.
@@ -154,7 +154,7 @@ pub fn eject_objection(mount: &Path, moved: &[Moved], running: &dyn Fn(&Moved) -
     ))
 }
 
-#[cfg(test)]
+#[cfg(all(test, not(windows)))]
 mod tests {
     use super::*;
 
