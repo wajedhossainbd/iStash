@@ -276,6 +276,9 @@ struct System {
 
 #[cfg(windows)]
 mod win;
+/// [user, system, idle, nice] CPU time since boot, in 100 ns units (Windows).
+#[cfg(windows)]
+pub use win::cpu_ticks;
 
 /// Per-app bytes/sec from `nettop -L 2 -d` (the second block holds the deltas), biggest first, top 6.
 /// nettop cuts names to 15 characters ("Google Chrome H"), so `names` ({pid: app}) gives the full name.

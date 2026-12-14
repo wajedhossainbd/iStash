@@ -4,7 +4,7 @@
 //! shortcut: polls every 3 s and covers only moves in iStash's journal; folders linked by hand are not watched.
 
 use std::collections::BTreeSet;
-use std::path::Path;
+#[cfg(not(windows))]
 use std::process::Command;
 use std::time::Duration;
 use stowaway_core::procs;
@@ -56,6 +56,7 @@ pub fn step(seen: &mut Seen, moved: &[(String, String, bool)], connected: &dyn F
     out
 }
 
+#[cfg(not(windows))]
 fn osa(lines: &[&str], args: &[&str]) -> String {
     let mut c = Command::new("/usr/bin/osascript");
     c.args(["-e", "on run argv"]);
@@ -85,7 +86,7 @@ pub fn start() {
                 .iter()
                 .map(|m| (m.drive.clone(), m.app.clone(), !procs::users_of(&cat, &m.path, &table, &apps).is_empty()))
                 .collect();
-            for e in step(&mut seen, &rows, &|d| Path::new("/Volumes").join(d).is_dir()) {
+            for e in step(&mut seen, &rows, &|d| stowaway_core::fsx::drive_root(d).is_dir()) {
                 match e {
                     Event::Gone { drive, apps } => {
                         crate::island::notify(
@@ -108,14 +109,16 @@ pub fn start() {
                     Event::Held { drive, apps } => {
                         let many = apps.len() > 1;
                         let quit = if many { "Quit Them".to_string() } else { format!("Quit {}", apps[0]) };
+                        let title = format!("Connect {drive} first");
+                        let body = format!("{} {} open, but {} data is on {drive}, which is not connected.\n\nPlug {drive} in and {} again. Until then {} cannot read or save that data. Nothing is lost.", list(&apps), if many { "are" } else { "is" }, if many { "their" } else { "its" }, if many { "open them" } else { "open it" }, if many { "they" } else { "it" });
+                        #[cfg(not(windows))]
                         let said = osa(
                             &["activate", "display dialog (item 2 of argv) with title (item 1 of argv) buttons {\"Keep Open\", (item 3 of argv)} default button 2 with icon caution"],
-                            &[
-                                &format!("Connect {drive} first"),
-                                &format!("{} {} open, but {} data is on {drive}, which is not connected.\n\nPlug {drive} in and {} again. Until then {} cannot read or save that data. Nothing is lost.", list(&apps), if many { "are" } else { "is" }, if many { "their" } else { "its" }, if many { "open them" } else { "open it" }, if many { "they" } else { "it" }),
-                                &quit,
-                            ],
+                            &[&title, &body, &quit],
                         );
+                        // Windows' message box has fixed buttons: Yes quits, No keeps it open.
+                        #[cfg(windows)]
+                        let said = if crate::win::ask(&title, &format!("{body}\n\n{quit} now?")) { quit.clone() } else { String::new() };
                         if said.contains(&quit) {
                             for m in moved.iter().filter(|m| m.drive == drive && apps.contains(&m.app)) {
                                 let _ = procs::quit_users(&cat, &m.path);

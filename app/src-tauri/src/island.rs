@@ -2,9 +2,12 @@
 //! the notch (or the menu bar on Macs without one), then shrinks back. Only iStash's own notifications: macOS gives no
 //! app access to other apps' notifications. When the island is off, the same messages go to macOS's banners.
 
+#[cfg(target_os = "macos")]
 use objc2::msg_send;
+#[cfg(target_os = "macos")]
 use objc2::runtime::AnyObject;
 use serde_json::json;
+#[cfg(target_os = "macos")]
 use std::process::Command;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Mutex, OnceLock};
@@ -18,7 +21,10 @@ static LOOK: Mutex<(String, u32)> = Mutex::new((String::new(), 5)); // glow colo
 pub fn init(app: &AppHandle) {
     let _ = APP.set(app.clone());
     let Some(w) = app.get_webview_window("island") else { return };
-    // Above the menu bar, on every Space and over full-screen apps.
+    // Above the menu bar, on every Space and over full-screen apps. (Windows: the window is always on top.)
+    #[cfg(windows)]
+    let _ = w;
+    #[cfg(target_os = "macos")]
     if let Ok(ns) = w.ns_window() {
         // SAFETY: plain NSWindow setters on the main thread during setup.
         unsafe {
@@ -54,6 +60,14 @@ pub fn notify(title: &str, body: &str, kind: &str) {
             let (glow, secs) = LOOK.lock().map(|l| l.clone()).unwrap_or_default();
             let _ = w.emit("island", json!({ "title": title, "body": body, "kind": kind, "glow": glow, "secs": secs }));
         }
+        #[cfg(windows)]
+        None => {
+            use tauri_plugin_notification::NotificationExt;
+            if let Some(app) = APP.get() {
+                let _ = app.notification().builder().title(title).body(body).show();
+            }
+        }
+        #[cfg(target_os = "macos")]
         None => {
             let _ = Command::new("/usr/bin/osascript")
                 .args([
@@ -89,6 +103,7 @@ pub fn set_island(on: bool, glow: String, secs: u32) {
     }
 }
 
+#[cfg(target_os = "macos")]
 #[link(name = "AVFoundation", kind = "framework")]
 extern "C" {}
 
@@ -97,6 +112,7 @@ extern "C" {}
 /// open next to the window.
 #[tauri::command(async)]
 pub fn open_camera(app: AppHandle) -> Result<(), String> {
+    #[cfg(target_os = "macos")]
     if ask_camera() != 3 {
         let _ = Command::new("/usr/bin/open")
             .arg("x-apple.systempreferences:com.apple.preference.security?Privacy_Camera")
@@ -106,6 +122,12 @@ pub fn open_camera(app: AppHandle) -> Result<(), String> {
 }
 
 /// Asks macOS for the camera if it hasn't been asked yet, waits for the answer, and returns the status.
+#[cfg(windows)]
+pub fn ask_camera() -> isize {
+    3 // Windows asks in the camera window itself (Settings → Privacy → Camera decides)
+}
+
+#[cfg(target_os = "macos")]
 pub fn ask_camera() -> isize {
     use objc2::runtime::{AnyClass, Bool};
     let Some(cls) = AnyClass::get(c"AVCaptureDevice") else { return -1 };
@@ -132,6 +154,13 @@ pub fn ask_camera() -> isize {
 }
 
 /// macOS's camera permission for iStash: 0 not asked, 1 restricted, 2 denied, 3 allowed.
+#[cfg(windows)]
+#[tauri::command]
+pub fn camera_status() -> isize {
+    3
+}
+
+#[cfg(target_os = "macos")]
 #[tauri::command]
 pub fn camera_status() -> isize {
     use objc2::runtime::AnyClass;

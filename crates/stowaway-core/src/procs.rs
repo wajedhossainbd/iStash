@@ -17,6 +17,9 @@ pub struct Proc {
 
 #[cfg(windows)]
 pub(crate) mod win;
+/// Windows: visible top-level windows by process id, and asking one process's windows to close.
+#[cfg(windows)]
+pub use win::{app_windows as win_windows, close_windows as win_close};
 
 static BUNDLE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"/([^/]+)\.app/").unwrap());
 
