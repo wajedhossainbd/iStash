@@ -3,8 +3,8 @@ import type { Drive, Folder, Forecast, Metrics, Plan, State, Check } from './api
 import { esc, gb, tb, day, clock, ago, list, icon, appIcon, button, pill, seg, capacity, sparkline, banner, empty, skeletonRows, progress, steps, toggle, forecastChart, dialog } from './ui';
 
 export type Route = 'overview' | 'offload' | 'drives' | 'memory' | 'internet' | 'clean' | 'settings' | 'onboarding' | 'popover' | 'widget';
-export type Dialog = { type: 'move' | 'back' | 'check' | 'how' | 'why' | 'apfs' | 'eject' | 'quit-app' | 'clean' | 'trash' | 'desktop' | 'fingit-install' | 'fingit-remove'; id?: string; drive?: string; plan?: Plan; check?: Check; justRecorded?: boolean };
-export interface Ui { route: Route; dialog: Dialog | null; offloadTab: 'suggested' | 'stowed' | 'all'; onboardStep: number; onboardDrive: string | null; busy: boolean; drive: string | null; serverOpen?: boolean; serverQuery?: string; serverIndex?: number; searching?: boolean; fanManual?: boolean; fanRpm?: number; fanBusy?: boolean; temps?: boolean }
+export type Dialog = { type: 'move' | 'back' | 'check' | 'how' | 'why' | 'apfs' | 'eject' | 'quit-app' | 'clean' | 'trash' | 'desktop' | 'fingit-install' | 'fingit-remove' | 'fingit-pair'; id?: string; drive?: string; plan?: Plan; check?: Check; justRecorded?: boolean };
+export interface Ui { route: Route; dialog: Dialog | null; offloadTab: 'suggested' | 'stowed' | 'all'; onboardStep: number; onboardDrive: string | null; busy: boolean; drive: string | null; serverOpen?: boolean; serverQuery?: string; serverIndex?: number; searching?: boolean; fanManual?: boolean; fanRpm?: number; fanBusy?: boolean; temps?: boolean; pair?: { step: 'password' | 'qr' | 'done'; qr?: string; phone?: string; error?: string; busy?: boolean } }
 /** s is null while the first state is loading; down when the helper can't be reached. */
 export interface View { s: State | null; m: Metrics | null; ui: Ui; down: boolean; icon: (path?: string) => string | null }
 type V = View & { s: State };
@@ -556,7 +556,8 @@ function phoneUnlock(f: NonNullable<State['fingit']>, row: (title: string, note:
       ${row('Unlock this Mac with your phone’s fingerprint', 'Powered by Fingit, for Android. Your password and Touch ID keep working.', status)}
       ${row('Get the Android app', 'Scan with your phone’s camera, then install Fingit.', qr)}
       ${f.installed ? `
-      ${row('Pair a phone', 'Terminal asks for your login password, then shows a code to scan in Fingit.', button('Pair…', 'fingit-pair'))}
+      ${f.canPair ? row('Pair a phone', 'Enter your Mac password, then scan the code with the Fingit app.', button('Pair…', 'fingit-pair', { kind: 'primary' }))
+        : row('Update phone unlock', 'The new version pairs your phone right here, with no Terminal.', button('Update…', 'fingit-install', { kind: 'primary' }))}
       ${row('Unlock without pressing a key', 'Allow fingitd in Accessibility.', button('Open Accessibility…', 'open', { id: 'accessibility' }))}
       ${row('Remove phone unlock', 'Puts the lock screen back as it was.', button('Remove…', 'fingit-remove'))}`
       : row('Set up', 'Installs Fingit’s unlock service. macOS asks for your password.', button('Set up…', 'fingit-install', { kind: 'primary' }))}
@@ -804,8 +805,23 @@ export function dialogFor(v: View) {
         body: `<ul>${picked.map((i) => `<li>${esc(i.name)}: ${gb(i.size)}</li>`).join('')}</ul><p>They are deleted for good, not moved to the Trash. Apps rebuild what they need, so the first launch afterwards can be slower.</p>` });
     }
     case 'fingit-install':
+      if (s.fingit?.installed) return dialog({ title: 'Update phone unlock?', buttons: close() + button('Update', 'confirm-fingit-install', { kind: 'primary' }),
+        body: '<p>Downloads the new Fingit from iStash’s releases, checks it, and replaces the old one. Your paired phones keep working. macOS asks for your password.</p>' });
       return dialog({ title: 'Set up phone unlock?', buttons: close() + button('Set up', 'confirm-fingit-install', { kind: 'primary' }),
         body: `<ul><li>Downloads Fingit from iStash’s releases and checks it before anything runs.</li><li>Installs its unlock service, which listens for your paired phone on this network (port 47821).</li><li>Adds a phone-unlock step to the lock screen. Your password and Touch ID keep working.</li></ul><p>macOS asks for your password. Remove phone unlock in Settings puts everything back.</p>` });
+    case 'fingit-pair': {
+      const p = v.ui.pair ?? { step: 'password' };
+      if (p.step === 'done') return dialog({ title: 'Your phone is paired', buttons: button('Done', 'close', { kind: 'primary' }),
+        body: `<p>${esc(p.phone ?? 'Your phone')} can now unlock this Mac. When the Mac is locked, open Fingit and tap <b>Unlock</b>, then touch the fingerprint sensor.</p>` });
+      if (p.step === 'qr') return dialog({ title: 'Scan this code with Fingit', buttons: close(),
+        body: `<div class="fingit-pair"><img class="fingit-qr fingit-qr-big" alt="Pairing code" src="data:image/svg+xml;utf8,${encodeURIComponent(p.qr ?? '')}">
+          <ol><li>Open <b>Fingit</b> on your phone.</li><li>Tap <b>Add computer</b> and point the camera at this code.</li><li>Touch the fingerprint sensor when the phone asks.</li></ol></div>
+          ${progress(0, true, 'Waiting for your phone')}<p class="secondary">Your phone and this Mac need to be on the same Wi-Fi. The code works for 2 minutes.</p>` });
+      return dialog({ title: 'Pair your phone', buttons: close() + button(p.busy ? 'Checking…' : 'Continue', 'fingit-pair-go', { kind: 'primary', disabled: p.busy }),
+        body: `<p>Enter the password you use to log in to this Mac. Fingit locks it with a key that only your phone holds, and checks it before pairing.</p>
+          <input id="fingit-pw" class="field" type="password" autocomplete="current-password" placeholder="Mac password" aria-label="Mac password" autofocus ${p.busy ? 'disabled' : ''}>
+          ${p.error ? `<p class="field-error" role="alert">${esc(p.error)}</p>` : ''}` });
+    }
     case 'fingit-remove':
       return dialog({ title: 'Remove phone unlock?', buttons: close() + button('Remove', 'confirm-fingit-remove', { kind: 'primary' }),
         body: '<p>Stops Fingit’s service, removes it, and puts the lock screen back as it was. Paired phones stop working. macOS asks for your password.</p>' });

@@ -42,6 +42,7 @@ let lastTrigger: string | null = null;
 let hadDialog = false;
 
 function render() {
+  if (ui.pair && ui.dialog?.type !== 'fingit-pair') { if (ui.pair.step === 'qr') api.fingitPairCancel(); ui.pair = undefined; } // sheet closed: stop pairing
   const v: View = { s, m, ui, down, icon: iconFor };
   let html: string;
   if (ui.route === 'popover') html = screens.popover(v);
@@ -53,7 +54,7 @@ function render() {
   });
   applyHot();
   const dlg = root.querySelector<HTMLElement>('.dialog');
-  if (dlg && !hadDialog) (dlg.querySelector<HTMLElement>('.btn-primary') ?? dlg.querySelector<HTMLElement>('.btn'))?.focus();
+  if (dlg && !hadDialog) (dlg.querySelector<HTMLElement>('[autofocus]') ?? dlg.querySelector<HTMLElement>('.btn-primary') ?? dlg.querySelector<HTMLElement>('.btn'))?.focus();
   if (!dlg && hadDialog && lastTrigger) root.querySelector<HTMLElement>(lastTrigger)?.focus();
   hadDialog = !!dlg;
   if (isPopover && native) tauri().then((n) => n.fitPopover(root.firstElementChild as HTMLElement));
@@ -213,8 +214,13 @@ const actions: Record<string, (id: string) => unknown> = {
   'pop-trash': () => { ui.dialog = { type: 'trash' }; },
   'fingit-install': () => { ui.dialog = { type: 'fingit-install' }; },
   'fingit-remove': () => { ui.dialog = { type: 'fingit-remove' }; },
-  'fingit-pair': () => api.fingit('pair'),
-  'confirm-fingit-install': () => { ui.dialog = null; return api.fingit('install'); },
+  'fingit-pair': () => { ui.dialog = { type: 'fingit-pair' }; ui.pair = { step: 'password' }; },
+  'fingit-pair-go': pairPhone,
+  'confirm-fingit-install': async () => {
+    ui.dialog = null; render();
+    await api.fingit('install');
+    if (s!.fingit?.canPair) { ui.dialog = { type: 'fingit-pair' }; ui.pair = { step: 'password' }; } // straight on to pairing
+  },
   'confirm-fingit-remove': () => { ui.dialog = null; return api.fingit('remove'); },
   'confirm-trash': () => { ui.dialog = null; return api.emptyTrash(); },
   'pop-desktop': () => { ui.dialog = { type: 'desktop' }; },
@@ -293,6 +299,25 @@ async function setFan(mode: 'auto' | 'max' | 'rpm', rpm?: number) {
   ui.fanBusy = true; render();
   try { await api.setFan(mode, rpm); ui.fanManual = mode === 'rpm'; if (mode !== 'rpm') ui.fanRpm = undefined; } finally { ui.fanBusy = false; render(); }
 }
+
+// Phone pairing: password -> Fingit's QR code -> wait for the phone. Errors go back to the password step.
+async function pairPhone() {
+  const pw = root.querySelector<HTMLInputElement>('#fingit-pw')?.value ?? '';
+  if (!pw || ui.pair?.busy) return;
+  ui.pair = { step: 'password', busy: true }; render();
+  try {
+    const qr = await api.fingitPairStart(pw);
+    if (ui.dialog?.type !== 'fingit-pair') return api.fingitPairCancel();
+    ui.pair = { step: 'qr', qr }; render();
+    const phone = await api.fingitPairWait();
+    if (ui.pair) ui.pair = { step: 'done', phone };
+  } catch (e) {
+    if (ui.dialog?.type === 'fingit-pair') ui.pair = { step: 'password', error: e instanceof Error ? e.message : String(e) };
+  }
+  render();
+  root.querySelector<HTMLInputElement>('#fingit-pw')?.focus();
+}
+document.addEventListener('keydown', (e) => { if (e.key === 'Enter' && (e.target as HTMLElement).id === 'fingit-pw') { e.preventDefault(); pairPhone(); } });
 
 // Server picker: typing filters at once and searches the Speedtest list after a pause; arrows move, Enter picks.
 let searchTimer: ReturnType<typeof setTimeout> | undefined;
