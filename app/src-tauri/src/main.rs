@@ -4,6 +4,7 @@
 
 mod away;
 mod engine;
+mod fingit;
 mod icon;
 mod island;
 mod login;
@@ -51,6 +52,7 @@ fn open_target(target: &str) -> Result<(), String> {
     let args: Vec<&str> = match target {
         "login-items" => vec!["x-apple.systempreferences:com.apple.LoginItems-Settings.extension"],
         "privacy" => vec!["x-apple.systempreferences:com.apple.preference.security?Privacy_FilesAndFolders"],
+        "accessibility" => vec!["x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility"],
         "disk-utility" => vec!["-b", "com.apple.DiskUtility"],
         "system-settings" => vec!["-b", "com.apple.systempreferences"],
         "activity-monitor" => vec!["-b", "com.apple.ActivityMonitor"],
@@ -227,6 +229,8 @@ fn main() {
             quick::permissions_status,
             sensors::sensors,
             sensors::set_fan,
+            fingit::fingit_status,
+            fingit::fingit_action,
             quick::keep_screen,
             net::net_info,
             net::speed_test,

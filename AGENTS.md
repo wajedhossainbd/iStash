@@ -69,8 +69,14 @@ Run all three test suites before committing.
 - No root helper and no admin prompts in normal use. One exception, the owner's decision (15 Nov 2026): fan control
   installs a setuid copy of the app binary at `/Library/PrivilegedHelperTools/bd.wajed.stowaway.fan`, once, with the
   password. As root, the binary only runs `--fan auto|max|rpm N` (`sensors::fan_cli`); keep it that way.
+- Second exception, the owner's decision (14 Dec 2026): Phone unlock (`app/src-tauri/src/fingit.rs`) installs Fingit
+  with the password when the user presses Set up: a root LaunchDaemon (`fingitd`, listening on the LAN on port 47821)
+  and a lock-screen Authorization Plugin. iStash only runs Fingit's own `install-macos.sh` / `uninstall-macos.sh` from
+  `fingit-macos.tar.gz` on the `fingit` release, after checking `FINGIT_SHA256`. Rebuild that file with
+  `scripts/fingit-bundle.sh` and update the hash in the same commit; never skip the check.
 - Anything that deletes for good (Clean, Empty Trash) shows what it will remove and asks first.
-- The only network calls are update checks and speed tests the user starts. Don't add others without the owner.
+- The only network calls are update checks, speed tests the user starts, and the Fingit download when the user sets
+  up Phone unlock. Don't add others without the owner.
 
 ## Releasing
 

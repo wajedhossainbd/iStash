@@ -765,3 +765,6 @@ h1:focus { outline: none; } /* focused on navigation so VoiceOver announces the 
 .pop-top { justify-content: space-between; }
 .pop-top .pop-dim { min-width: 0; white-space: nowrap; }
 .pop-top b { flex: none; color: var(--pop-ink); font-weight: 600; font-variant-numeric: tabular-nums; }
+
+/* Phone unlock: the QR code keeps its white quiet zone in dark mode, so phone cameras read it. */
+.fingit-qr { width: 120px; height: 120px; padding: 6px; background: #fff; border-radius: var(--radius-sm); flex: none; }
