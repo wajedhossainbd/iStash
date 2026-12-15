@@ -245,8 +245,10 @@ pub fn clean_run(kinds: Vec<String>, days: u64) -> u64 {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[cfg(unix)]
     use std::fs;
 
+    #[cfg(unix)] // the Mac cache layout
     #[test]
     fn cleaner_spares_links_apple_caches_and_fresh_temp() {
         let root = std::env::temp_dir().join(format!("stowaway-clean-test-{}", std::process::id()));
@@ -287,6 +289,7 @@ mod tests {
         fs::remove_dir_all(&root).unwrap();
     }
 
+    #[cfg(not(windows))] // the Mac filter; Windows filters live windows
     #[test]
     fn focus_slows_other_apps_only() {
         let p = |pid, cmd: &str| procs::Proc { pid, cmd: cmd.into() };

@@ -9,6 +9,7 @@ use crate::win::mem::{cores, system_busy, vm_used};
 use serde_json::{json, Value};
 #[cfg(not(windows))]
 use std::ffi::{c_void, CStr};
+#[cfg(not(windows))]
 use std::path::Path;
 #[cfg(not(windows))]
 use std::process::Command;

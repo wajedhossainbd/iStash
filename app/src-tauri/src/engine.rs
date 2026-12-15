@@ -77,6 +77,7 @@ fn objection(cat: &Catalog, mount: &Path) -> Option<String> {
 }
 
 /// At launch: finish or undo whatever a crash interrupted, start refusing unsafe ejects, and watch jobs.
+#[cfg_attr(windows, allow(clippy::forget_non_drop))] // the Windows guard is a no-op
 pub fn start() {
     let cat = Catalog::for_user();
     let _ = Mover::new(&cat, &idle).recover();

@@ -121,12 +121,6 @@ pub fn open_camera(app: AppHandle) -> Result<(), String> {
     camera_window(&app)
 }
 
-/// Asks macOS for the camera if it hasn't been asked yet, waits for the answer, and returns the status.
-#[cfg(windows)]
-pub fn ask_camera() -> isize {
-    3 // Windows asks in the camera window itself (Settings → Privacy → Camera decides)
-}
-
 #[cfg(target_os = "macos")]
 pub fn ask_camera() -> isize {
     use objc2::runtime::{AnyClass, Bool};

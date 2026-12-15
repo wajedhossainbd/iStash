@@ -153,6 +153,7 @@ const WORDS: [RegExp, string][] = [
   [/\byour Mac\b/g, 'your PC'], [/\bmacOS\b/g, 'Windows'], [/\bFinder\b/g, 'File Explorer'], [/\bmenu bar\b/g, 'notification area'],
   [/\bEmpty Trash\b/g, 'Empty Recycle Bin'], [/\bthe Trash\b/g, 'the Recycle Bin'], [/APFS or Mac OS Extended/g, 'NTFS'],
   [/exFAT and FAT drives/g, 'exFAT and FAT32 drives'], [/\bNotch island\b/g, 'Island'],
+  [/\bDisk Utility\b/g, 'Disk Management'], [/\bActivity Monitor\b/g, 'Task Manager'],
 ];
 /** Mac wording to Windows wording in rendered text. shortcut: a word swap, not per-OS copy; write real copy where a sentence reads wrong. */
 export function forWindows(html: string): string {

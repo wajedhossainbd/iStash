@@ -27,6 +27,7 @@ mod widget;
 pub mod win;
 
 use std::path::Path;
+#[cfg(not(windows))]
 use std::process::Command;
 use tauri::image::Image;
 use tauri::menu::{CheckMenuItem, Menu, MenuItem, MenuItemKind, PredefinedMenuItem, Submenu};

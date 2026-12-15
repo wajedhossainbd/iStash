@@ -8,10 +8,6 @@ pub fn sensors() -> Value {
     json!({ "fans": [], "cpu": null, "gpu": null, "sensors": [] })
 }
 
-pub fn fan_ready() -> bool {
-    false
-}
-
 #[tauri::command(async)]
 pub fn set_fan(_mode: String, _rpm: Option<u32>) -> Result<(), String> {
     Err("Fan control isn’t available on Windows. Use your PC maker’s app for it.".into())

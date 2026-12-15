@@ -34,8 +34,8 @@ fn disabled_by_user() -> bool {
 #[tauri::command]
 pub fn login_status() -> &'static str {
     match crate::win::reg_string(RUN, NAME) {
-        Some(v) if Some(v) == exe() && disabled_by_user() => "approve",
-        Some(v) if Some(v) == exe() => "on",
+        Some(v) if Some(&v) == exe().as_ref() && disabled_by_user() => "approve",
+        Some(v) if Some(&v) == exe().as_ref() => "on",
         _ => "off",
     }
 }

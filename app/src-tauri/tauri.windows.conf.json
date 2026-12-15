@@ -2,7 +2,6 @@
   "productName": "WinStash",
   "identifier": "bd.wajed.winstash",
   "app": {
-    "macOSPrivateApi": false,
     "windows": [
       {
         "label": "main",
