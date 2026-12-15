@@ -46,7 +46,7 @@ The owner approved it on 14 Dec 2026 (exception recorded in `AGENTS.md`). The `f
   (UAC; declining reads "Cancelled"). Pairing talks to `\\.\pipe\fingit-pair` (Fingit `docs/WINDOWS_ARCHITECTURE.md`);
   the wait polls with PeekNamedPipe so Cancel can close the pipe.
 - `scripts/fingit-bundle-windows.ps1` builds the bundle on Windows from a Fingit checkout (Fingit PR 2,
-  `claude/feat/windows`) and prints the hash. `fingit-windows-1.1.0.tar.gz` is on the release.
+  `claude/feat/windows`) and prints the hash. `fingit-windows-1.1.1.tar.gz` (and 1.1.0) are on the release.
 - UI: the same Phone unlock section and pairing sheet as the Mac, with Windows wording (password not PIN).
 
 ## WinStash (Windows), branch `claude/feat/winstash` (15 Dec 2026)

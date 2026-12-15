@@ -5,6 +5,11 @@ updates installed copies through the app itself.
 
 ## Unreleased
 
+### Changed
+- **WinStash Phone unlock unlocks without a key press.** Fingit for Windows 1.1.1 signs in as soon as the phone's
+  unlock arrives, and setup turns off the Windows lock-screen picture so the sign-in screen is ready (Remove puts it
+  back). Updating from 1.1.0 no longer stops halfway when Fingit's service is running.
+
 ### Added
 - **Phone unlock in WinStash.** Settings > Phone unlock sets up Fingit for Windows (Windows asks for permission once),
   pairs your Android phone right in WinStash with your Windows password and a code to scan, and removes it again. The
