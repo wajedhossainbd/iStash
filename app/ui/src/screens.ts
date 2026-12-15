@@ -543,24 +543,28 @@ export function settings(v: View) {
       ${row('Warn before I eject a drive that apps still need', 'Names the apps and offers to quit them first.', toggle('ejectGuard', st.ejectGuard, 'Warn before I eject a drive that apps still need'))}
       ${row('Journal', `<span class="mono">${esc(s.journalPath)}</span>`, button('Show in Finder', 'open', { id: 'journal' }))}
     </div></section>
-    ${WIN ? `<section><h2>Phone unlock</h2><div class="group">${row('Unlock this PC with your phone’s fingerprint', 'Fingit for Windows is on its way. Windows Hello keeps working as it is.', pill('neutral', 'Coming soon'))}</div></section>` : s.fingit ? phoneUnlock(s.fingit, row) : ''}
+    ${s.fingit ? phoneUnlock(s.fingit, row) : ''}
     <section><h2>Privacy</h2><div class="group">${row('No account, no analytics', '', '')}</div></section>
   </div></div>`;
 }
 
 // Phone unlock, powered by Fingit: the Android app's download QR first, then set up, pair, and remove.
+/** The sign-in options that keep working, how the OS asks before installing, and which password Fingit needs. */
+const KEEP = WIN ? 'Your password, PIN and Windows Hello keep working.' : 'Your password and Touch ID keep working.';
+const ASKS = WIN ? 'Windows asks for permission.' : 'macOS asks for your password.';
+const PW = WIN ? 'Windows password' : 'Mac password';
 function phoneUnlock(f: NonNullable<State['fingit']>, row: (title: string, note: string, control: string) => string) {
   const status = f.running ? pill('ok', 'On') : f.installed ? pill('warn', 'Not running') : pill('neutral', 'Off');
   const qr = `<img class="fingit-qr" alt="QR code that downloads the Fingit Android app" src="data:image/svg+xml;utf8,${encodeURIComponent(f.apkQr)}">`;
   return `<section><h2>Phone unlock</h2><div class="group">
-      ${row('Unlock this Mac with your phone’s fingerprint', 'Powered by Fingit, for Android. Your password and Touch ID keep working.', status)}
+      ${row('Unlock this Mac with your phone’s fingerprint', `Powered by Fingit, for Android. ${KEEP}`, status)}
       ${row('Get the Android app', 'Scan with your phone’s camera, then install Fingit.', qr)}
       ${f.installed ? `
-      ${f.canPair ? row('Pair a phone', 'Enter your Mac password, then scan the code with the Fingit app.', button('Pair…', 'fingit-pair', { kind: 'primary' }))
+      ${f.canPair ? row('Pair a phone', `Enter your ${PW}, then scan the code with the Fingit app.`, button('Pair…', 'fingit-pair', { kind: 'primary' }))
         : row('Update phone unlock', 'The new version pairs your phone right here, with no Terminal.', button('Update…', 'fingit-install', { kind: 'primary' }))}
-      ${row('Unlock without pressing a key', 'Allow fingitd in Accessibility.', button('Open Accessibility…', 'open', { id: 'accessibility' }))}
+      ${WIN ? '' : row('Unlock without pressing a key', 'Allow fingitd in Accessibility.', button('Open Accessibility…', 'open', { id: 'accessibility' }))}
       ${row('Remove phone unlock', 'Puts the lock screen back as it was.', button('Remove…', 'fingit-remove'))}`
-      : row('Set up', 'Installs Fingit’s unlock service. macOS asks for your password.', button('Set up…', 'fingit-install', { kind: 'primary' }))}
+      : row('Set up', `Installs Fingit’s unlock service. ${ASKS}`, button('Set up…', 'fingit-install', { kind: 'primary' }))}
     </div></section>`;
 }
 
@@ -806,9 +810,9 @@ export function dialogFor(v: View) {
     }
     case 'fingit-install':
       if (s.fingit?.installed) return dialog({ title: 'Update phone unlock?', buttons: close() + button('Update', 'confirm-fingit-install', { kind: 'primary' }),
-        body: '<p>Downloads the new Fingit from iStash’s releases, checks it, and replaces the old one. Your paired phones keep working. macOS asks for your password.</p>' });
+        body: `<p>Downloads the new Fingit from iStash’s releases, checks it, and replaces the old one. Your paired phones keep working. ${ASKS}</p>` });
       return dialog({ title: 'Set up phone unlock?', buttons: close() + button('Set up', 'confirm-fingit-install', { kind: 'primary' }),
-        body: `<ul><li>Downloads Fingit from iStash’s releases and checks it before anything runs.</li><li>Installs its unlock service, which listens for your paired phone on this network (port 47821).</li><li>Adds a phone-unlock step to the lock screen. Your password and Touch ID keep working.</li></ul><p>macOS asks for your password. Remove phone unlock in Settings puts everything back.</p>` });
+        body: `<ul><li>Downloads Fingit from iStash’s releases and checks it before anything runs.</li><li>Installs its unlock service, which listens for your paired phone on this network (port 47821).</li><li>Adds a phone-unlock step to the lock screen. ${KEEP}</li></ul><p>${ASKS} Remove phone unlock in Settings puts everything back.</p>` });
     case 'fingit-pair': {
       const p = v.ui.pair ?? { step: 'password' };
       if (p.step === 'done') return dialog({ title: 'Your phone is paired', buttons: button('Done', 'close', { kind: 'primary' }),
@@ -818,13 +822,13 @@ export function dialogFor(v: View) {
           <ol><li>Open <b>Fingit</b> on your phone.</li><li>Tap <b>Add computer</b> and point the camera at this code.</li><li>Touch the fingerprint sensor when the phone asks.</li></ol></div>
           ${progress(0, true, 'Waiting for your phone')}<p class="secondary">Your phone and this Mac need to be on the same Wi-Fi. The code works for 2 minutes.</p>` });
       return dialog({ title: 'Pair your phone', buttons: close() + button(p.busy ? 'Checking…' : 'Continue', 'fingit-pair-go', { kind: 'primary', disabled: p.busy }),
-        body: `<p>Enter the password you use to log in to this Mac. Fingit locks it with a key that only your phone holds, and checks it before pairing.</p>
-          <input id="fingit-pw" class="field" type="password" autocomplete="current-password" placeholder="Mac password" aria-label="Mac password" autofocus ${p.busy ? 'disabled' : ''}>
+        body: `<p>Enter the password you use to log in to this Mac${WIN ? ' (your password, not your PIN; with a Microsoft account, its password)' : ''}. Fingit locks it with a key that only your phone holds, and checks it before pairing.</p>
+          <input id="fingit-pw" class="field" type="password" autocomplete="current-password" placeholder="${PW}" aria-label="${PW}" autofocus ${p.busy ? 'disabled' : ''}>
           ${p.error ? `<p class="field-error" role="alert">${esc(p.error)}</p>` : ''}` });
     }
     case 'fingit-remove':
       return dialog({ title: 'Remove phone unlock?', buttons: close() + button('Remove', 'confirm-fingit-remove', { kind: 'primary' }),
-        body: '<p>Stops Fingit’s service, removes it, and puts the lock screen back as it was. Paired phones stop working. macOS asks for your password.</p>' });
+        body: `<p>Stops Fingit’s service, removes it, and puts the lock screen back as it was. Paired phones stop working. ${ASKS}</p>` });
     case 'quit-app': {
       const a = [...s.memApps, ...(s.cpuApps ?? [])].find((x) => x.id === d.id);
       if (!a) return '';

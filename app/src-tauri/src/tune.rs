@@ -244,6 +244,7 @@ pub fn clean_run(kinds: Vec<String>, days: u64) -> u64 {
 
 #[cfg(test)]
 mod tests {
+    #[cfg(unix)]
     use super::*;
     #[cfg(unix)]
     use std::fs;
