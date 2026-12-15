@@ -72,8 +72,10 @@ Run all three test suites before committing.
 - Second exception, the owner's decision (14 Dec 2026): Phone unlock (`app/src-tauri/src/fingit.rs`) installs Fingit
   with the password when the user presses Set up: a root LaunchDaemon (`fingitd`, listening on the LAN on port 47821)
   and a lock-screen Authorization Plugin. iStash only runs Fingit's own `install-macos.sh` / `uninstall-macos.sh` from
-  `fingit-macos.tar.gz` on the `fingit` release, after checking `FINGIT_SHA256`. Rebuild that file with
-  `scripts/fingit-bundle.sh` and update the hash in the same commit; never skip the check.
+  `fingit-macos-<version>.tar.gz` (`TARBALL`) on the `fingit` release, after checking `FINGIT_SHA256`. Pairing
+  sends the login password to fingitd's local pair socket, never to disk or the network. Rebuild that file with
+  `scripts/fingit-bundle.sh`, upload it under its new name (keep older ones for older iStash copies), and update
+  `TARBALL` and the hash in the same commit; never skip the check.
 - Anything that deletes for good (Clean, Empty Trash) shows what it will remove and asks first.
 - The only network calls are update checks, speed tests the user starts, and the Fingit download when the user sets
   up Phone unlock. Don't add others without the owner.

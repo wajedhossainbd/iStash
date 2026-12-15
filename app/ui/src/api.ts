@@ -150,7 +150,8 @@ export interface State {
   /** Popover only: CPU split (percent, last 2 s), seconds since boot, and the quick toggles macOS reports. */
   sys?: { user: number; system: number; idle: number; uptime: number; awake: boolean; screenOn?: boolean; desktopIcons: boolean };
   /** Phone unlock (Fingit): installed, its daemon running, and an SVG QR code that downloads the Android app. */
-  fingit?: { installed: boolean; running: boolean; apkQr: string };
+  /** canPair: this Fingit pairs inside iStash (1.1+); older ones need Update first. */
+  fingit?: { installed: boolean; running: boolean; canPair: boolean; apkQr: string };
   /** Fans and temperatures (popover only). */
   sensors?: { fans: { rpm: number; min: number | null; max: number | null; manual?: boolean; target?: number | null }[]; cpu: { avg: number; max: number } | null; gpu: { avg: number; max: number } | null; sensors: { name: string; c: number }[] };
   loginNeedsApproval?: boolean; // macOS waits for the user to allow iStash in Login Items
@@ -226,8 +227,13 @@ export interface Api {
   openCamera(): Promise<void>;
   /** Fans: 'auto' gives them back to macOS. The first change asks for the password once. */
   setFan(mode: 'auto' | 'max' | 'rpm', rpm?: number): Promise<void>;
-  /** Phone unlock: install and remove ask for the password (Fingit's own scripts); pair opens Terminal. */
-  fingit(action: 'install' | 'pair' | 'remove'): Promise<void>;
+  /** Phone unlock: install (also updates) and remove ask for the password and run Fingit's own scripts. */
+  fingit(action: 'install' | 'remove'): Promise<void>;
+  /** Pairing: the Mac login password goes to Fingit's daemon, which answers with the pairing QR code (SVG). */
+  fingitPairStart(password: string): Promise<string>;
+  /** Resolves with the phone's name once it has paired; rejects on timeout or Cancel. */
+  fingitPairWait(): Promise<string>;
+  fingitPairCancel(): void;
   /** Sleeps the display, which locks the Mac when a password is required after sleep. */
   lockScreen(): Promise<void>;
   /** Empties the Trash for good, through Finder. */
@@ -347,7 +353,7 @@ export function mockState(now = Date.now()): State {
     forecast: strained(now),
     settings: { onboarded: false, theme: 'dark', login: true, menubar: true, dryRun: true, warnAt: 30, ejectGuard: true, updates: true, defaultDrive: null, cleanEvery: 'off', cleanAge: 7, widget: 'off', widgetSide: 'right', island: true, islandGlow: 'amber', islandSecs: 5, cleanKinds: ['caches', 'logs', 'temp'] },
     permissions: { volumes: false, notify: false },
-    fingit: { installed: false, running: false, apkQr: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><rect width="10" height="10" fill="#fff"/><path d="M1 1h3v3H1zM6 1h3v3H6zM1 6h3v3H1zM6 6h1v1H6zM8 8h1v1H8z"/></svg>' },
+    fingit: { installed: false, running: false, canPair: true, apkQr: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><rect width="10" height="10" fill="#fff"/><path d="M1 1h3v3H1zM6 1h3v3H6zM1 6h3v3H1zM6 6h1v1H6zM8 8h1v1H8z"/></svg>' },
     scan: { running: false, checked: 0 },
     journalPath: '~/Library/Application Support/Stowaway/journal.jsonl',
     update: { available: null, busy: false, checked: null },
@@ -385,6 +391,7 @@ export function createMock(scenario: Scenario = 'normal', onboarded = scenario !
   // The mock keeps settings across launches the way the agent will; the designed-state scenarios start clean.
   const KEY = 'stowaway.mock';
   try { if (scenario === 'normal') Object.assign(s, JSON.parse(localStorage.getItem(KEY) || '{}')); } catch { /* fresh start */ }
+  let pairTimer: ReturnType<typeof setTimeout> | 0 = 0, pairCancel: (() => void) | undefined;
   const save = () => { try { localStorage.setItem(KEY, JSON.stringify({ settings: s.settings, permissions: s.permissions })); } catch { /* not kept */ } };
   if (scenario === 'empty') { s.drives = s.drives.filter((d) => d.refused); s.folders = s.folders.filter((x) => x.verdict !== 'stowed'); }
   if (scenario === 'noaccess') s.permissions.volumes = false;
@@ -493,7 +500,10 @@ export function createMock(scenario: Scenario = 'normal', onboarded = scenario !
     async keepAwake(on) { await ok(); s.sys!.awake = on; emit(); },
     async testIsland() { await ok(); },
     async openCamera() { await ok(); },
-    async fingit(action) { await ok(); if (action !== 'pair') { s.fingit!.installed = s.fingit!.running = action === 'install'; emit(); } },
+    async fingit(action) { await ok(); s.fingit!.installed = s.fingit!.running = action === 'install'; emit(); },
+    async fingitPairStart(password) { await ok(); if (password === 'wrong') throw new Error('That isn’t the password for this Mac. Try again.'); pairTimer = 0; return s.fingit!.apkQr; },
+    fingitPairWait: () => new Promise((res, rej) => { pairTimer = setTimeout(() => res('Galaxy S9+'), 4000); pairCancel = () => rej(new Error('Cancelled.')); }),
+    fingitPairCancel() { clearTimeout(pairTimer); pairCancel?.(); },
     async setFan(mode, rpm) { await ok(); const f = s.sensors!.fans[0]; f.manual = mode !== 'auto'; f.target = mode === 'max' ? f.max : rpm ?? null; emit(); },
     async keepScreen(on) { await ok(); s.sys!.screenOn = on; emit(); },
     async lockScreen() { await ok(); },

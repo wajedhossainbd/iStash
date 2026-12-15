@@ -318,6 +318,9 @@ export function createReal(invoke: Invoke): Api {
     async fingit(action) {
       try { await invoke('fingit_action', { action }); } catch (e) { throw new Error(String(e)); } finally { await fingitStatus(); }
     },
+    async fingitPairStart(password) { try { return await invoke<string>('fingit_pair_start', { password }); } catch (e) { throw new Error(String(e)); } },
+    async fingitPairWait() { try { return await invoke<string>('fingit_pair_wait'); } catch (e) { throw new Error(String(e)); } },
+    fingitPairCancel() { invoke('fingit_pair_cancel').catch(() => {}); },
     async emptyTrash() { await invoke('empty_trash').catch((e) => { throw new Error(`Finder didn’t empty the Trash: ${e}`); }); },
     async desktopIcons(show) { s.sys!.desktopIcons = await invoke<boolean>('set_desktop_icons', { show }).catch((e) => { throw new Error(String(e)); }); emit(); },
     async focus(appPath) { await invoke('focus', { path: appPath }); s.focus = appPath; emit(); },

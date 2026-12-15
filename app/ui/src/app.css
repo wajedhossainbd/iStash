@@ -768,3 +768,10 @@ h1:focus { outline: none; } /* focused on navigation so VoiceOver announces the 
 
 /* Phone unlock: the QR code keeps its white quiet zone in dark mode, so phone cameras read it. */
 .fingit-qr { width: 120px; height: 120px; padding: 6px; background: #fff; border-radius: var(--radius-sm); flex: none; }
+
+/* Pairing sheet */
+.field { width: 100%; box-sizing: border-box; background: var(--bg-inset); border: 0; border-radius: var(--radius-sm); padding: 7px 10px; margin: 4px 0 2px; font: var(--type-emphasis); }
+.field-error { color: var(--danger-text); margin: 6px 0 0; }
+.fingit-pair { display: flex; gap: 18px; align-items: center; margin-bottom: 12px; }
+.fingit-pair ol { margin: 0; padding-left: 18px; display: grid; gap: 8px; }
+.fingit-qr-big { width: 180px; height: 180px; }
