@@ -78,8 +78,14 @@ pub fn reg_dword(key: &str, name: &str) -> Option<u32> {
 pub fn set_reg_dword(key: &str, name: &str, v: u32) -> bool {
     // SAFETY: 4 bytes of data for a DWORD.
     unsafe {
-        RegSetKeyValueW(HKEY_CURRENT_USER, wide(key).as_ptr(), wide(name).as_ptr(), REG_DWORD, &v as *const u32 as *const _, 4)
-            == 0
+        RegSetKeyValueW(
+            HKEY_CURRENT_USER,
+            wide(key).as_ptr(),
+            wide(name).as_ptr(),
+            REG_DWORD,
+            &v as *const u32 as *const _,
+            4,
+        ) == 0
     }
 }
 
@@ -105,8 +111,14 @@ pub fn set_reg_string(key: &str, name: &str, v: &str) -> bool {
     let w = wide(v);
     // SAFETY: the string with its NUL, size in bytes.
     unsafe {
-        RegSetKeyValueW(HKEY_CURRENT_USER, wide(key).as_ptr(), wide(name).as_ptr(), REG_SZ, w.as_ptr() as *const _, (w.len() * 2) as u32)
-            == 0
+        RegSetKeyValueW(
+            HKEY_CURRENT_USER,
+            wide(key).as_ptr(),
+            wide(name).as_ptr(),
+            REG_SZ,
+            w.as_ptr() as *const _,
+            (w.len() * 2) as u32,
+        ) == 0
     }
 }
 

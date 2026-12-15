@@ -13,7 +13,13 @@ pub fn png(path: &str, _px: isize) -> Option<Vec<u8>> {
     unsafe {
         let mut fi: SHFILEINFOW = std::mem::zeroed();
         let w = crate::win::wide(path);
-        if SHGetFileInfoW(w.as_ptr(), 0, &mut fi, std::mem::size_of::<SHFILEINFOW>() as u32, SHGFI_ICON | SHGFI_LARGEICON) == 0
+        if SHGetFileInfoW(
+            w.as_ptr(),
+            0,
+            &mut fi,
+            std::mem::size_of::<SHFILEINFOW>() as u32,
+            SHGFI_ICON | SHGFI_LARGEICON,
+        ) == 0
             || fi.hIcon.is_null()
         {
             return None;

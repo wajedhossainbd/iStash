@@ -6,7 +6,7 @@ use serde_json::{json, Value};
 use std::sync::Mutex;
 use windows_sys::Win32::Foundation::{CloseHandle, HANDLE, HWND, LPARAM};
 use windows_sys::Win32::System::Power::{
-    PowerClearRequest, PowerCreateRequest, PowerSetRequest, PowerRequestDisplayRequired, PowerRequestSystemRequired,
+    PowerClearRequest, PowerCreateRequest, PowerRequestDisplayRequired, PowerRequestSystemRequired, PowerSetRequest,
     POWER_REQUEST_TYPE,
 };
 use windows_sys::Win32::System::Shutdown::LockWorkStation;
@@ -48,7 +48,9 @@ fn request(slot: &Mutex<Option<usize>>, kind: POWER_REQUEST_TYPE, on: bool) -> R
         let ctx = REASON_CONTEXT {
             Version: 0,
             Flags: POWER_REQUEST_CONTEXT_SIMPLE_STRING,
-            Reason: windows_sys::Win32::System::Threading::REASON_CONTEXT_0 { SimpleReasonString: why.as_ptr() as *mut _ },
+            Reason: windows_sys::Win32::System::Threading::REASON_CONTEXT_0 {
+                SimpleReasonString: why.as_ptr() as *mut _,
+            },
         };
         // SAFETY: the context and its string live for the call; the handle is kept until cleared.
         let h = unsafe { PowerCreateRequest(&ctx) };
@@ -85,7 +87,9 @@ pub fn stop_awake() {
 #[tauri::command(async)]
 pub fn lock_screen() -> Result<(), String> {
     // SAFETY: no arguments.
-    (unsafe { LockWorkStation() } != 0).then_some(()).ok_or_else(|| "Windows didn’t lock. Press Windows key + L.".into())
+    (unsafe { LockWorkStation() } != 0)
+        .then_some(())
+        .ok_or_else(|| "Windows didn’t lock. Press Windows key + L.".into())
 }
 
 /// Empties the Recycle Bin on every drive, without Windows' own confirmation (WinStash asks first).
@@ -93,10 +97,16 @@ pub fn lock_screen() -> Result<(), String> {
 pub fn empty_trash() -> Result<(), String> {
     // SAFETY: null window and root mean every drive.
     let r = unsafe {
-        SHEmptyRecycleBinW(std::ptr::null_mut(), std::ptr::null(), SHERB_NOCONFIRMATION | SHERB_NOPROGRESSUI | SHERB_NOSOUND)
+        SHEmptyRecycleBinW(
+            std::ptr::null_mut(),
+            std::ptr::null(),
+            SHERB_NOCONFIRMATION | SHERB_NOPROGRESSUI | SHERB_NOSOUND,
+        )
     };
     // An already empty bin answers E_UNEXPECTED.
-    (r >= 0 || r as u32 == 0x8000_FFFF).then_some(()).ok_or_else(|| format!("Windows couldn’t empty the Recycle Bin ({r:#x})."))
+    (r >= 0 || r as u32 == 0x8000_FFFF)
+        .then_some(())
+        .ok_or_else(|| format!("Windows couldn’t empty the Recycle Bin ({r:#x})."))
 }
 
 /// The desktop's icon view (a SHELLDLL_DefView under Progman, or under a WorkerW once a slideshow ran).
@@ -112,7 +122,8 @@ fn desktop_view() -> HWND {
     // SAFETY: plain window lookups; the callback writes only `found`.
     unsafe {
         let progman = FindWindowW(wide("Progman").as_ptr(), std::ptr::null());
-        let mut found = FindWindowExW(progman, std::ptr::null_mut(), wide("SHELLDLL_DefView").as_ptr(), std::ptr::null());
+        let mut found =
+            FindWindowExW(progman, std::ptr::null_mut(), wide("SHELLDLL_DefView").as_ptr(), std::ptr::null());
         if found.is_null() {
             EnumWindows(Some(each), &mut found as *mut HWND as LPARAM);
         }

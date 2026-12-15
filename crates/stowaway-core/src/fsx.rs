@@ -44,8 +44,7 @@ impl Volume {
 }
 
 /// The file systems [`Volume::can_hold`] accepts, as the user knows them.
-pub const HOLDING_FS: &str =
-    if cfg!(windows) { "an NTFS drive" } else { "an APFS or Mac OS Extended drive" };
+pub const HOLDING_FS: &str = if cfg!(windows) { "an NTFS drive" } else { "an APFS or Mac OS Extended drive" };
 
 /// Where connected drives are mounted: `/Volumes/<name>` on macOS, `<letter>:\` on Windows (name `E:`).
 pub fn drive_root(name: &str) -> PathBuf {
@@ -71,9 +70,7 @@ pub fn is_other_drive(drive: &Path, vol: &Volume) -> bool {
         let system = std::env::var_os("SystemDrive").map(|d| drive_root(&d.to_string_lossy()));
         vol.mount == drive && system.is_none_or(|s| s != drive)
     } else {
-        drive.starts_with("/Volumes")
-            && vol.mount == drive
-            && drive.canonicalize().is_ok_and(|r| r != Path::new("/"))
+        drive.starts_with("/Volumes") && vol.mount == drive && drive.canonicalize().is_ok_and(|r| r != Path::new("/"))
     }
 }
 

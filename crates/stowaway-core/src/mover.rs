@@ -246,7 +246,7 @@ impl<'a> Mover<'a> {
         j(Step::Unlinked)?;
         crate::step("back:unlinked");
         if let Err(e) = std::fs::rename(&tmp, path) {
-            let _ = fsx::link(&target, path);
+            let _ = fsx::link(target, path);
             return undo_copy(e.into());
         }
         fsx::sync_dir(dir);

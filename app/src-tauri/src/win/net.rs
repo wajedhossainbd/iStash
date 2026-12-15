@@ -25,9 +25,15 @@ fn v4(a: &SOCKET_ADDRESS) -> Option<Ipv4Addr> {
 pub fn info() -> Value {
     let mut size = 32_000u32;
     let mut buf = vec![0u64; size as usize / 8]; // u64 for the struct's alignment
-    // SAFETY: the buffer holds `size` bytes; the call fills a linked list inside it.
+                                                 // SAFETY: the buffer holds `size` bytes; the call fills a linked list inside it.
     let r = unsafe {
-        GetAdaptersAddresses(AF_INET as u32, GAA_FLAG_INCLUDE_GATEWAYS, std::ptr::null(), buf.as_mut_ptr().cast(), &mut size)
+        GetAdaptersAddresses(
+            AF_INET as u32,
+            GAA_FLAG_INCLUDE_GATEWAYS,
+            std::ptr::null(),
+            buf.as_mut_ptr().cast(),
+            &mut size,
+        )
     };
     if r != 0 {
         return Value::Null;

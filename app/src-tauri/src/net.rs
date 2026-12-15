@@ -111,7 +111,18 @@ fn upload(url: &str, bytes: usize) -> Option<f64> {
     std::fs::write(&f, vec![0u8; bytes]).ok()?;
     let out = run(
         CURL,
-        &["-s", "-o", DISCARD, "-m", "12", "-w", "%{http_code} %{speed_upload}", "--data-binary", &format!("@{}", f.display()), url],
+        &[
+            "-s",
+            "-o",
+            DISCARD,
+            "-m",
+            "12",
+            "-w",
+            "%{http_code} %{speed_upload}",
+            "--data-binary",
+            &format!("@{}", f.display()),
+            url,
+        ],
     );
     let _ = std::fs::remove_file(&f);
     let v: Vec<&str> = out.split_whitespace().collect();
@@ -164,18 +175,7 @@ pub fn speed_test(app: tauri::AppHandle, server: Option<String>, mode: Option<St
     for i in 0..8 {
         let t = run(
             CURL,
-            &[
-                "-s",
-                "-o",
-                DISCARD,
-                "-m",
-                "5",
-                "-r",
-                "0-0",
-                "-w",
-                "%{time_pretransfer} %{time_starttransfer}",
-                &probe,
-            ],
+            &["-s", "-o", DISCARD, "-m", "5", "-r", "0-0", "-w", "%{time_pretransfer} %{time_starttransfer}", &probe],
         );
         let v: Vec<f64> = t.split_whitespace().filter_map(|x| x.parse().ok()).collect();
         if v.len() == 2 && v[1] > 0.0 {
@@ -226,8 +226,8 @@ pub fn speed_test(app: tauri::AppHandle, server: Option<String>, mode: Option<St
         .flatten();
     emit("done", down.or(up).unwrap_or(0.0), Some(ping), 1.0);
 
-    let who: Value = serde_json::from_str(&run(CURL, &["-s", "-m", "8", "https://ipinfo.io/json"]))
-        .unwrap_or(Value::Null);
+    let who: Value =
+        serde_json::from_str(&run(CURL, &["-s", "-m", "8", "https://ipinfo.io/json"])).unwrap_or(Value::Null);
     let s = |k: &str| who[k].as_str().unwrap_or("").to_string();
     let isp = s("org").split_once(' ').map_or(s("org"), |(_, rest)| rest.to_string());
     let server_name = match (&ookla, &file) {

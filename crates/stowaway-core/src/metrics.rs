@@ -189,12 +189,8 @@ impl Sampler {
         #[cfg(windows)]
         let (ticks, net, procs, sys) = (win::cpu_ticks(), win::net_bytes(), win::proc_usage(), win::system());
         #[cfg(not(windows))]
-        let (ticks, net, procs, sys) = (
-            cpu_ticks(self.host).unwrap_or_default(),
-            net_bytes(),
-            proc_usage(self.ns_per_tick),
-            self.system(),
-        );
+        let (ticks, net, procs, sys) =
+            (cpu_ticks(self.host).unwrap_or_default(), net_bytes(), proc_usage(self.ns_per_tick), self.system());
 
         let (mut cpu_pct, mut net_in, mut net_out) = (0.0, 0.0, 0.0);
         let mut apps: HashMap<String, AppUse> = HashMap::new();

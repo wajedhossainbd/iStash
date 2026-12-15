@@ -43,7 +43,11 @@ const THEMES: [(&str, &str); 3] = [("system", "System"), ("light", "Light"), ("d
 /// PNG of an app's real icon, read from its bundle. Only `.app` bundles; never sandbox containers.
 #[tauri::command]
 fn app_icon(path: String) -> Result<tauri::ipc::Response, String> {
-    let app = if cfg!(windows) { path.to_lowercase().ends_with(".exe") && Path::new(&path).is_file() } else { path.ends_with(".app") && Path::new(&path).is_dir() };
+    let app = if cfg!(windows) {
+        path.to_lowercase().ends_with(".exe") && Path::new(&path).is_file()
+    } else {
+        path.ends_with(".app") && Path::new(&path).is_dir()
+    };
     if !app {
         return Err("not an app bundle".into());
     }
@@ -389,7 +393,11 @@ fn main() {
                     // Windows' taskbar is usually at the bottom: open above the icon there.
                     let below = pos.y + size.height + 4.0 * scale;
                     let above = pos.y - pop.outer_size().map_or(0.0, |s| s.height as f64) - 4.0 * scale;
-                    let low = pop.current_monitor().ok().flatten().is_some_and(|m| pos.y > m.position().y as f64 + m.size().height as f64 / 2.0);
+                    let low = pop
+                        .current_monitor()
+                        .ok()
+                        .flatten()
+                        .is_some_and(|m| pos.y > m.position().y as f64 + m.size().height as f64 / 2.0);
                     let _ = pop.set_position(PhysicalPosition::new(x, if low { above.max(0.0) } else { below }));
                     let _ = pop.show();
                     let _ = pop.set_focus();

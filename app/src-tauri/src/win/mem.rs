@@ -43,11 +43,8 @@ pub fn quit_app(path: String) -> Result<(), String> {
         return Err("not a program".into());
     }
     let windows = stowaway_core::procs::win_windows();
-    let pids: HashSet<u32> = procs::process_table()
-        .iter()
-        .filter(|p| p.cmd.eq_ignore_ascii_case(&path))
-        .map(|p| p.pid as u32)
-        .collect();
+    let pids: HashSet<u32> =
+        procs::process_table().iter().filter(|p| p.cmd.eq_ignore_ascii_case(&path)).map(|p| p.pid as u32).collect();
     let asked = pids.iter().filter(|pid| stowaway_core::procs::win_close(**pid, &windows)).count();
     (asked > 0).then_some(()).ok_or_else(|| "That app has no open window to close. Close it from the taskbar.".into())
 }

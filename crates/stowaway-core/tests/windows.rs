@@ -90,7 +90,7 @@ fn names_and_drives() {
     assert_eq!(scan::drive_of(Path::new(r"E:\Stowaway\.cargo")), Some("E:".into()));
     assert_eq!(scan::drive_of(Path::new(r"\\?\E:\Stowaway\.cargo")), Some("E:".into()));
     let system = std::env::var("SystemDrive").unwrap();
-    assert_eq!(scan::drive_of(&Path::new(&format!(r"{system}\x"))), None);
+    assert_eq!(scan::drive_of(Path::new(&format!(r"{system}\x"))), None);
     assert_eq!(fsx::drive_root("E:"), Path::new(r"E:\"));
 }
 

@@ -49,7 +49,16 @@ fn query<T>(h: HANDLE, code: u32, input: Option<&[u8]>) -> Option<T> {
     let (ip, il) = input.map_or((std::ptr::null(), 0), |i| (i.as_ptr().cast(), i.len() as u32));
     // SAFETY: `out` is a plain struct of the size passed.
     let ok = unsafe {
-        DeviceIoControl(h, code, ip, il, (&mut out as *mut T).cast(), std::mem::size_of::<T>() as u32, &mut n, std::ptr::null_mut())
+        DeviceIoControl(
+            h,
+            code,
+            ip,
+            il,
+            (&mut out as *mut T).cast(),
+            std::mem::size_of::<T>() as u32,
+            &mut n,
+            std::ptr::null_mut(),
+        )
     };
     (ok != 0).then_some(out)
 }
@@ -67,8 +76,10 @@ fn system() -> String {
 fn bus(letter: &str) -> &'static str {
     let Some(h) = open(&format!(r"\\.\{letter}")) else { return "" };
     let q = STORAGE_PROPERTY_QUERY { PropertyId: 0, QueryType: 0, AdditionalParameters: [0] }; // device, standard
-    // SAFETY: the query is passed as its bytes.
-    let bytes = unsafe { std::slice::from_raw_parts((&q as *const STORAGE_PROPERTY_QUERY).cast::<u8>(), std::mem::size_of_val(&q)) };
+                                                                                               // SAFETY: the query is passed as its bytes.
+    let bytes = unsafe {
+        std::slice::from_raw_parts((&q as *const STORAGE_PROPERTY_QUERY).cast::<u8>(), std::mem::size_of_val(&q))
+    };
     let d: Option<STORAGE_DEVICE_DESCRIPTOR> = query(h, IOCTL_STORAGE_QUERY_PROPERTY, Some(bytes));
     unsafe { CloseHandle(h) };
     match d.map(|d| d.BusType) {
@@ -143,7 +154,8 @@ fn disk_devinst(letter: &str) -> Option<u32> {
     let guid: GUID = GUID_DEVINTERFACE_DISK;
     // SAFETY: SetupAPI enumeration; the list is destroyed before returning, buffers are sized as asked.
     unsafe {
-        let set = SetupDiGetClassDevsW(&guid, std::ptr::null(), std::ptr::null_mut(), DIGCF_PRESENT | DIGCF_DEVICEINTERFACE);
+        let set =
+            SetupDiGetClassDevsW(&guid, std::ptr::null(), std::ptr::null_mut(), DIGCF_PRESENT | DIGCF_DEVICEINTERFACE);
         if set == -1 {
             return None;
         }

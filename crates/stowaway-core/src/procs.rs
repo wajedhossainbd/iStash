@@ -30,6 +30,7 @@ pub(crate) fn run(cmd: &str, args: &[&str]) -> String {
 
 /// Every running process except Stowaway itself. On Windows `cmd` is the program's full path (reading other
 /// programs' command lines needs their memory).
+#[allow(clippy::needless_return)] // one branch per system
 pub fn process_table() -> Vec<Proc> {
     #[cfg(windows)]
     {
@@ -58,11 +59,16 @@ pub fn parse_ps(text: &str, self_pid: i32) -> Vec<Proc> {
 /// Names of the GUI apps open right now, from LaunchServices (needs no permission, launches nothing).
 /// Background-only processes are not apps: they cannot be asked to quit and hold no unsaved work.
 /// Windows: programs with a window on screen, by the same name [`app_of`] gives them.
+#[allow(clippy::needless_return)] // one branch per system
 pub fn open_apps() -> HashSet<String> {
     #[cfg(windows)]
     {
         let shown = win::windowed();
-        return process_table().into_iter().filter(|p| shown.contains(&(p.pid as u32))).map(|p| app_of(&p.cmd)).collect();
+        return process_table()
+            .into_iter()
+            .filter(|p| shown.contains(&(p.pid as u32)))
+            .map(|p| app_of(&p.cmd))
+            .collect();
     }
     #[cfg(not(windows))]
     parse_lsappinfo(&run("lsappinfo", &["list"]))

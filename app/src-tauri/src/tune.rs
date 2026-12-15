@@ -2,12 +2,12 @@
 //! macOS has no supported way to cap another app's memory, so Focus uses what it does allow: the other apps are
 //! marked background, which gives them less processor and disk time until Focus is turned off.
 
+#[cfg(windows)]
+use crate::win::tune::policy;
 use serde_json::{json, Value};
 use std::path::{Path, PathBuf};
 #[cfg(not(windows))]
 use std::process::Command;
-#[cfg(windows)]
-use crate::win::tune::policy;
 use std::sync::Mutex;
 use std::time::{Duration, SystemTime};
 use stowaway_core::{procs, scan};
@@ -73,7 +73,11 @@ pub fn others(table: &[procs::Proc], focus: &str, me: i32) -> Vec<i32> {
 pub fn focus(path: Option<String>) -> Result<usize, String> {
     restore();
     let Some(path) = path else { return Ok(0) };
-    let app = if cfg!(windows) { path.to_lowercase().ends_with(".exe") && Path::new(&path).is_file() } else { path.ends_with(".app") && Path::new(&path).is_dir() };
+    let app = if cfg!(windows) {
+        path.to_lowercase().ends_with(".exe") && Path::new(&path).is_file()
+    } else {
+        path.ends_with(".app") && Path::new(&path).is_dir()
+    };
     if !app {
         return Err("not an app".into());
     }
@@ -160,7 +164,8 @@ pub fn targets(home: &Path, tmp: &Path, kind: &str, now: SystemTime, days: u64) 
     let fresh = move |p: &Path| {
         days > 0 && now.duration_since(newest(p)).unwrap_or_default() < Duration::from_secs(days * 86400)
     };
-    let (dir, keep): (PathBuf, Box<dyn Fn(&std::fs::DirEntry) -> bool>) = match kind {
+    type Keep = Box<dyn Fn(&std::fs::DirEntry) -> bool>;
+    let (dir, keep): (PathBuf, Keep) = match kind {
         "caches" => (
             home.join("Library/Caches"),
             Box::new(|e| {

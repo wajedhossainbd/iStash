@@ -118,7 +118,11 @@ pub fn start() {
                         );
                         // Windows' message box has fixed buttons: Yes quits, No keeps it open.
                         #[cfg(windows)]
-                        let said = if crate::win::ask(&title, &format!("{body}\n\n{quit} now?")) { quit.clone() } else { String::new() };
+                        let said = if crate::win::ask(&title, &format!("{body}\n\n{quit} now?")) {
+                            quit.clone()
+                        } else {
+                            String::new()
+                        };
                         if said.contains(&quit) {
                             for m in moved.iter().filter(|m| m.drive == drive && apps.contains(&m.app)) {
                                 let _ = procs::quit_users(&cat, &m.path);

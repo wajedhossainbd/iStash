@@ -145,3 +145,16 @@ export function forecastChart(f: Forecast, { height = 150, now = Date.now() } = 
       <text x="${xNow}" y="${H - 6}" fill="var(--text-primary)" font-weight="600">now</text></g>
   </svg>`;
 }
+
+/** WinStash: the same screens on Windows, where the app is called WinStash. */
+export const WIN = typeof navigator !== 'undefined' && navigator.userAgent.includes('Windows');
+const WORDS: [RegExp, string][] = [
+  [/\biStash\b/g, 'WinStash'], [/Macintosh HD/g, 'Windows (C:)'], [/\bthis Mac\b/g, 'this PC'], [/\bThis Mac\b/g, 'This PC'],
+  [/\byour Mac\b/g, 'your PC'], [/\bmacOS\b/g, 'Windows'], [/\bFinder\b/g, 'File Explorer'], [/\bmenu bar\b/g, 'notification area'],
+  [/\bEmpty Trash\b/g, 'Empty Recycle Bin'], [/\bthe Trash\b/g, 'the Recycle Bin'], [/APFS or Mac OS Extended/g, 'NTFS'],
+  [/exFAT and FAT drives/g, 'exFAT and FAT32 drives'], [/\bNotch island\b/g, 'Island'],
+];
+/** Mac wording to Windows wording in rendered text. shortcut: a word swap, not per-OS copy; write real copy where a sentence reads wrong. */
+export function forWindows(html: string): string {
+  return WORDS.reduce((t, [a, b]) => t.replace(a, b), html);
+}

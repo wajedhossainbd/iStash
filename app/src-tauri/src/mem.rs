@@ -2,16 +2,16 @@
 //! memory forecast. Read only.
 //! shortcut: the shell samples on its own thread until the agent serves metrics over its socket; then this goes.
 
+#[cfg(windows)]
+pub use crate::win::mem::{bundle, free_bytes};
+#[cfg(windows)]
+use crate::win::mem::{cores, system_busy, vm_used};
 use serde_json::{json, Value};
 #[cfg(not(windows))]
 use std::ffi::{c_void, CStr};
 use std::path::Path;
 #[cfg(not(windows))]
 use std::process::Command;
-#[cfg(windows)]
-pub use crate::win::mem::{bundle, free_bytes};
-#[cfg(windows)]
-use crate::win::mem::{cores, system_busy, vm_used};
 use std::sync::Mutex;
 use std::time::Duration;
 use stowaway_core::forecast::{forecast, Level, Sample, DISK_FLOOR};
@@ -173,7 +173,7 @@ pub fn memory() -> Value {
     let mut history: Vec<u64> = l.samples.iter().rev().step_by(30).map(|x| x.swap_used as u64).collect();
     history.reverse();
     let mut apps: Vec<_> = s.apps.iter().filter(|a| a.rss > 50_000_000).collect();
-    apps.sort_by(|a, b| b.rss.cmp(&a.rss));
+    apps.sort_by_key(|a| std::cmp::Reverse(a.rss));
     // CPU as Activity Monitor shows it: 100% is one full core. The sampler gives a share of the whole Mac.
     let ncpu = std::thread::available_parallelism().map_or(1, |n| n.get()) as f64;
     let mut busy: Vec<(String, f64, u64)> =

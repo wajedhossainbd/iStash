@@ -129,6 +129,7 @@ pub fn sizes(paths: &[PathBuf], threads: usize) -> HashMap<PathBuf, u64> {
 
 /// The drive a moved folder's link points to: `/Volumes/<drive>/…`.
 /// Windows: the drive letter (`E:`) of a link into a drive other than the system drive.
+#[allow(clippy::needless_return)] // one branch per system
 pub fn drive_of(target: &Path) -> Option<String> {
     #[cfg(windows)]
     {
@@ -158,6 +159,7 @@ fn on_disk(m: &std::fs::Metadata) -> u64 {
 
 /// False for the second and later names of a hard-linked file, so it counts once.
 #[cfg_attr(windows, allow(unused_variables))]
+#[allow(clippy::needless_return)] // one branch per system
 fn first_link(m: &std::fs::Metadata, seen: &mut HashSet<(u64, u64)>) -> bool {
     #[cfg(unix)]
     {
