@@ -18,7 +18,7 @@ const RELEASE: &str = "https://github.com/wajedhossainbd/iStash/releases/downloa
 /// Each Fingit version gets its own file name, so older WinStash copies keep finding the file their hash matches.
 const TARBALL: &str = "fingit-windows-1.1.1.tar.gz";
 /// Made by `scripts/fingit-bundle-windows.ps1`; change it together with TARBALL.
-const FINGIT_SHA256: &str = "f7f1520344328e348814ab4f35f5871c851052450ede51ed745d93d421879edf";
+const FINGIT_SHA256: &str = "2faae81ac2fd30e49468c198dc5364a53ffa2bed3a7a6f4a5c15fbc63ce1b808";
 const CP_KEY: &str = r"SOFTWARE\Microsoft\Windows\CurrentVersion\Authentication\Credential Providers\{41A8D037-EEF6-41F7-B8D7-E66CA36DAA94}";
 
 fn program_dir() -> std::path::PathBuf {

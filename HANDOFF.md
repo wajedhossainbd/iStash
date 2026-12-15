@@ -12,27 +12,32 @@ identifier still use the old name on purpose; see "Names that must not change" b
 |---|---|
 | Rust engine (`crates/stowaway-core`, `crates/stowaway-cli`) | Done for v0.1: scan, rules, mover with journal and crash recovery, drives, eject guard, metrics, forecast. Hardened with fault-injection tests (T16). |
 | App (`app/`, Tauri 2) | Shipping. Overview, Offload, Drives (cable map and per-drive pages), Memory (apps by memory and CPU, Focus), Internet (speed test), Clean, Settings, menu-bar panel (with fan control and app shortcuts), edge widget, notch island, camera window. Runs the engine itself; there is no separate login agent yet. |
-| Releases | Published automatically from `main`. Latest: **0.1.30** (Phone unlock with Fingit; 0.1.27 added Record now for older moves; 0.1.25 added Check and apps' own storage settings; 0.1.20 is the first signed with the iStash certificate). Release numbers follow workflow runs, so pull-request checks skip numbers (no 0.1.23 or 0.1.24). Installed copies update themselves. |
+| Releases | Published automatically from `main`. Latest: **0.1.45** (signed Fingit 1.1.1 for Mac; 0.1.40 WinStash Phone unlock; 0.1.38 pairing inside iStash; 0.1.30 Phone unlock with Fingit; 0.1.27 added Record now for older moves; 0.1.25 added Check and apps' own storage settings; 0.1.20 is the first signed with the iStash certificate). Release numbers follow workflow runs, so pull-request checks skip numbers (no 0.1.23 or 0.1.24). Installed copies update themselves. |
 | Repository | [`wajedhossainbd/iStash`](https://github.com/wajedhossainbd/iStash), public, GPL 3.0. `main` is protected against force-pushes and deletion (owner included); normal pushes are allowed. |
-| Owner's Mac | iStash 0.1.27 in `/Applications/iStash.app`, fan helper installed, Open at login on. 28 folders live on "Mac 1TB SSD" and "Mac 500 SSD": 5 moved by iStash, the rest linked by hand before it existed. |
+| Owner's Mac | iStash 0.1.45 in `/Applications/iStash.app`, Fingit 1.1.1 (signed fingitd, Accessibility granted, S9 paired), fan helper installed, Open at login on. 28 folders live on "Mac 1TB SSD" and "Mac 500 SSD": 5 moved by iStash, the rest linked by hand before it existed. |
 
 Branches: only `main`. Pull requests 1–4 are merged; 5 was closed as a duplicate of Record now (0.1.27). Old
 session worktrees under `.claude/worktrees/` hold nothing unmerged and can be removed. Start new work on a branch from
 `main`.
 
-## Phone unlock (Fingit), since 0.1.30; pairing in iStash next release
+## Phone unlock (Fingit), since 0.1.30; pairing in iStash since 0.1.38
 
 Settings has a **Phone unlock** section that connects [Fingit](https://github.com/wajedhossainbd/Fingit) (private repo:
 Android fingerprint unlock of the Mac lock screen). iStash never re-implements Fingit; it uses Fingit's own files:
 - `app/src-tauri/src/fingit.rs`: status (files present, `fingitd` listening on 47821, `canPair` = fingitd 1.1's pair
   socket exists), QR code for the APK, install / update / remove, and pairing. Install downloads `TARBALL`
-  (`fingit-macos-1.1.0.tar.gz`) from the **`fingit` release** of this repo, checks it against `FINGIT_SHA256`, and runs
+  (`fingit-macos-1.1.1.tar.gz`) from the **`fingit` release** of this repo, checks it against `FINGIT_SHA256`, and runs
   Fingit's `install-macos.sh` / `uninstall-macos.sh` with the admin prompt (same pattern as the fan helper; the script
   is safe to run again, which is how Update works). Pairing (`fingit_pair_start/wait/cancel`) sends the login password
   to `/var/run/fingit-pair.sock` and shows fingitd's QR in a sheet; no Terminal (Fingit `docs/PROTOCOL.md` §2a).
-- `scripts/fingit-bundle.sh <Fingit checkout>`: builds Fingit and packs `dist/fingit-macos-<version>.tar.gz`; prints
-  the SHA-256. Upload it under that name (older files stay for older iStash copies), replace `fingit-android.apk`,
-  and update `TARBALL` and `FINGIT_SHA256` together.
+- `scripts/fingit-bundle.sh <Fingit checkout>`: builds Fingit and packs `dist/fingit-macos-<version>-unsigned.tar.gz`.
+  Upload it to the `fingit` release, then run the **Sign Fingit for macOS** workflow (`gh workflow run sign-fingit.yml
+  -f version=<v>`): it signs fingitd with "iStash Self Signed", uploads `fingit-macos-<v>.tar.gz` (never overwrites) and
+  shows the SHA-256 for `TARBALL` / `FINGIT_SHA256`. Why: fingitd presses "a" + Return on the lock screen and needs
+  Accessibility; an ad-hoc signature changed with every build, so macOS dropped the permission on each update and the
+  lock screen waited for a key. Status reports `signed`; an unsigned fingitd gets an Update offer. After that one
+  update users re-add fingitd in Accessibility once; later updates keep it. Diagnose with `/var/log/fingitd.log`
+  (`triggerLockScreenSubmit: AXIsProcessTrusted=`).
 
 The owner approved it on 14 Dec 2026 (exception recorded in `AGENTS.md`). The `fingit` release (marked "not latest", so
 `releases/latest` and the updater still point at iStash releases) holds `fingit-macos.tar.gz` (Fingit 1.0, for 0.1.30),
@@ -47,6 +52,12 @@ The owner approved it on 14 Dec 2026 (exception recorded in `AGENTS.md`). The `f
   the wait polls with PeekNamedPipe so Cancel can close the pipe.
 - `scripts/fingit-bundle-windows.ps1` builds the bundle on Windows from a Fingit checkout (Fingit PR 2,
   `claude/feat/windows`) and prints the hash. `fingit-windows-1.1.1.tar.gz` (and 1.1.0) are on the release.
+- Verified on the owner's laptop (16 Dec): the S9 unlocks Windows with no key press; `C:\ProgramData\Fingit\cp.log`
+  shows credential arrived → autologon → ReportResult 0 within 0.1 s. Phones that "can't reach" the laptop: same
+  Wi-Fi (Home Sweet Home_5G kept phones from it) or Tailscale on both; a clock off by more than 60 s is refused as
+  `clock_skew` (Fingit Android now says so instead of "can't reach").
+- WinStash doesn't update itself yet (no Windows update package): users install new versions by hand, and Fingit's
+  Update is only offered when Fingit can't pair.
 - UI: the same Phone unlock section and pairing sheet as the Mac, with Windows wording (password not PIN).
 
 ## WinStash (Windows), branch `claude/feat/winstash` (15 Dec 2026)

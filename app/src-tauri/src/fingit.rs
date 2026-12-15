@@ -21,9 +21,9 @@ const PLUGIN: &str = "/Library/Security/SecurityAgentPlugins/FingitAuthPlugin.bu
 const PORT: &str = "47821";
 const RELEASE: &str = "https://github.com/wajedhossainbd/iStash/releases/download/fingit";
 /// Each Fingit version gets its own file name, so older iStash copies keep finding the file their hash matches.
-const TARBALL: &str = "fingit-macos-1.1.0.tar.gz";
+const TARBALL: &str = "fingit-macos-1.1.1.tar.gz";
 /// Made by `scripts/fingit-bundle.sh`; change it together with TARBALL.
-const FINGIT_SHA256: &str = "8b421b9d061f4c470ff8b7bc7443355d61769f8d1f95bde90cc454b3ed0942dc";
+const FINGIT_SHA256: &str = "2c49165604243053a0b35de5de245769d8b74334e09fa415602ef4c0bb668ef5";
 
 /// Installed, running, whether it can pair from iStash (older Fingit can't), and the Android app's QR code.
 #[tauri::command(async)]
@@ -31,7 +31,19 @@ pub fn fingit_status() -> Value {
     let installed = [DAEMON, CLI, PLIST, PLUGIN].iter().all(|p| Path::new(p).exists());
     let netstat = Command::new("/usr/sbin/netstat").args(["-anp", "tcp"]).output();
     let running = installed && netstat.is_ok_and(|o| listening(&String::from_utf8_lossy(&o.stdout)));
-    json!({ "installed": installed, "running": running, "canPair": Path::new(PAIR_SOCK).exists(), "apkQr": apk_qr() })
+    json!({ "installed": installed, "running": running, "canPair": Path::new(PAIR_SOCK).exists(),
+        "signed": installed && signed(DAEMON), "apkQr": apk_qr() })
+}
+
+/// fingitd signed with a certificate (1.1.1+) keeps its Accessibility permission through updates; an ad-hoc one
+/// lost it with every new build, so the lock screen needed a key press after a phone unlock.
+fn signed(path: &str) -> bool {
+    Command::new("/usr/bin/codesign").args(["-d", "-r-", path]).output()
+        .is_ok_and(|o| has_cert_requirement(&String::from_utf8_lossy(&o.stdout)) || has_cert_requirement(&String::from_utf8_lossy(&o.stderr)))
+}
+
+fn has_cert_requirement(out: &str) -> bool {
+    out.contains("certificate root = H")
 }
 
 /// "install" (also updates an older Fingit) or "remove".
@@ -213,6 +225,13 @@ mod tests {
         assert!(matches_sha(&format!("{FINGIT_SHA256}  /tmp/x.tar.gz\n"), FINGIT_SHA256));
         assert!(!matches_sha("deadbeef  /tmp/x.tar.gz\n", FINGIT_SHA256));
         assert!(!matches_sha("", FINGIT_SHA256));
+    }
+
+    #[test]
+    fn tells_a_certificate_signature_from_an_ad_hoc_one() {
+        assert!(has_cert_requirement(r#"designated => identifier fingitd and certificate root = H"b2f7c1d987bd65d0faec0df0abb245c057c33f1f""#));
+        assert!(!has_cert_requirement(r#"designated => cdhash H"0123abcd""#));
+        assert!(!has_cert_requirement(""));
     }
 
     #[test]
