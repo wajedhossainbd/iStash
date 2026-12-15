@@ -126,7 +126,7 @@ pub fn record(journal: &Journal, path: &Path) -> Result<Report> {
     Ok(r)
 }
 
-#[cfg(test)]
+#[cfg(all(test, not(windows)))]
 mod tests {
     use super::*;
     use std::fs;

@@ -1,6 +1,6 @@
 // Screens, ported from design/prototype/screens.js. Each takes the view and returns HTML; data comes only from api.ts.
 import type { Drive, Folder, Forecast, Metrics, Plan, State, Check } from './api';
-import { esc, gb, tb, day, clock, ago, list, icon, appIcon, button, pill, seg, capacity, sparkline, banner, empty, skeletonRows, progress, steps, toggle, forecastChart, dialog } from './ui';
+import { WIN, esc, gb, tb, day, clock, ago, list, icon, appIcon, button, pill, seg, capacity, sparkline, banner, empty, skeletonRows, progress, steps, toggle, forecastChart, dialog } from './ui';
 
 export type Route = 'overview' | 'offload' | 'drives' | 'memory' | 'internet' | 'clean' | 'settings' | 'onboarding' | 'popover' | 'widget';
 export type Dialog = { type: 'move' | 'back' | 'check' | 'how' | 'why' | 'apfs' | 'eject' | 'quit-app' | 'clean' | 'trash' | 'desktop' | 'fingit-install' | 'fingit-remove' | 'fingit-pair'; id?: string; drive?: string; plan?: Plan; check?: Check; justRecorded?: boolean };
@@ -543,7 +543,7 @@ export function settings(v: View) {
       ${row('Warn before I eject a drive that apps still need', 'Names the apps and offers to quit them first.', toggle('ejectGuard', st.ejectGuard, 'Warn before I eject a drive that apps still need'))}
       ${row('Journal', `<span class="mono">${esc(s.journalPath)}</span>`, button('Show in Finder', 'open', { id: 'journal' }))}
     </div></section>
-    ${s.fingit ? phoneUnlock(s.fingit, row) : ''}
+    ${WIN ? `<section><h2>Phone unlock</h2><div class="group">${row('Unlock this PC with your phone’s fingerprint', 'Fingit for Windows is on its way. Windows Hello keeps working as it is.', pill('neutral', 'Coming soon'))}</div></section>` : s.fingit ? phoneUnlock(s.fingit, row) : ''}
     <section><h2>Privacy</h2><div class="group">${row('No account, no analytics', '', '')}</div></section>
   </div></div>`;
 }
@@ -569,12 +569,12 @@ function phoneUnlock(f: NonNullable<State['fingit']>, row: (title: string, note:
 export function permRows(s: State) {
   const p = s.permissions;
   const perm = (key: keyof State['permissions'], title: string, why: string) => `<div class="perm"><strong>${title}</strong>${p[key] ? pill('ok', 'Allowed') : button('Allow…', 'grant', { id: key, label: `Allow ${title.toLowerCase()}` })}<p>${why}</p></div>`;
-  const all = (['volumes', 'notify', 'camera', 'finder', 'fans'] as const).every((k) => p[k]);
+  const all = (['volumes', 'notify', 'camera', 'finder', ...(WIN ? [] : ['fans'] as const)] as const).every((k) => p[k]);
   return perm('volumes', 'Removable volumes', 'Needed to copy app data to your external drive and check it.')
-    + perm('notify', 'Notifications', 'Memory warnings, drive warnings and updates, on the notch island or as banners.')
+    + perm('notify', 'Notifications', `Memory warnings, drive warnings and updates, ${WIN ? 'on the island or as Windows notifications' : 'on the notch island or as banners'}.`)
     + perm('camera', 'Camera', 'Only for the Camera button in the menu bar.')
     + perm('finder', 'Finder', 'Lets Empty Trash ask Finder to empty it.')
-    + perm('fans', 'Fan control', 'Asks for your password once to install a helper that only sets fan speed.')
+    + (WIN ? '' : perm('fans', 'Fan control', 'Asks for your password once to install a helper that only sets fan speed.'))
     + (all ? '' : `<div style="margin-top:12px">${button('Allow all', 'grant-all', { kind: 'primary' })}</div>`);
 }
 
@@ -595,9 +595,9 @@ export function onboarding(v: View) {
       <div class="promise">${promise('Nothing is removed until the copy is checked', 'File count, size and content are compared first.')}${promise('Your documents are off limits', 'Documents, Desktop, iCloud Drive and app sandboxes are never touched.')}${promise('Every move can be undone', 'Bring anything back with one click, even after a crash.')}${promise('No account, no tracking, free', 'It only goes online to check for updates.')}</div>
       <div class="footer">${button('Continue', 'onboard-next', { kind: 'primary', large: true })}</div>`;
   } else if (ui.onboardStep === 1) {
-    main = `<h1>Permissions</h1><p class="lead">Give them now, so iStash doesn’t stop to ask later. macOS asks once for each, in iStash’s name; fan control asks for your password once.</p>
+    main = `<h1>Permissions</h1><p class="lead">${WIN ? 'Windows needs no extra permissions for WinStash, and it never asks for administrator rights.' : 'Give them now, so iStash doesn’t stop to ask later. macOS asks once for each, in iStash’s name; fan control asks for your password once.'}</p>
       ${permRows(s)}
-      <p class="secondary" style="font:var(--type-callout);max-width:600px">iStash doesn’t ask for Full Disk Access and never reads other apps’ sandboxes, so you won’t see a stream of “would like to access” prompts.</p>
+      ${WIN ? '' : '<p class="secondary" style="font:var(--type-callout);max-width:600px">iStash doesn’t ask for Full Disk Access and never reads other apps’ sandboxes, so you won’t see a stream of “would like to access” prompts.</p>'}
       <div class="footer">${s.permissions.volumes ? '' : '<span class="tertiary" style="font:var(--type-caption);align-self:center">Allow removable volumes first</span>'}${button('Back', 'onboard-back', { large: true })}${button('Continue', 'onboard-next', { kind: 'primary', large: true, disabled: !s.permissions.volumes, title: s.permissions.volumes ? '' : 'Allow removable volumes first' })}</div>`;
   } else {
     const choice = (d: Drive) => {

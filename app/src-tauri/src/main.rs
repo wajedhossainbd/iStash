@@ -1,22 +1,33 @@
 // iStash app shell: the window, the menu-bar popover and a View > Appearance menu. All data goes through
 // app/ui/src/api.ts (the agent socket after integration); this process only hosts the UI.
+// The same shell builds WinStash on Windows: modules with a Windows twin under src/win/ are swapped in by path,
+// the rest choose per system inside. macOS behaviour is unchanged.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod away;
 mod engine;
+#[cfg_attr(windows, path = "win/fingit.rs")]
 mod fingit;
+#[cfg_attr(windows, path = "win/icon.rs")]
 mod icon;
 mod island;
+#[cfg_attr(windows, path = "win/login.rs")]
 mod login;
 mod mem;
 mod net;
+#[cfg_attr(windows, path = "win/quick.rs")]
 mod quick;
+#[cfg_attr(windows, path = "win/sensors.rs")]
 mod sensors;
+#[cfg_attr(windows, path = "win/stay.rs")]
 mod stay;
 mod tune;
 mod widget;
+#[cfg(windows)]
+pub mod win;
 
 use std::path::Path;
+#[cfg(not(windows))]
 use std::process::Command;
 use tauri::image::Image;
 use tauri::menu::{CheckMenuItem, Menu, MenuItem, MenuItemKind, PredefinedMenuItem, Submenu};
@@ -24,6 +35,8 @@ use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent}
 use tauri::{AppHandle, Emitter, Manager, PhysicalPosition, RunEvent, WindowEvent, Wry};
 use tauri_plugin_window_state::StateFlags;
 
+/// The app's name: iStash on macOS, WinStash on Windows.
+const APP: &str = if cfg!(windows) { "WinStash" } else { "iStash" };
 /// The popover's width in points; the UI sizes its height (native.ts `fitPopover`).
 const POP_W: f64 = 380.0;
 const THEMES: [(&str, &str); 3] = [("system", "System"), ("light", "Light"), ("dark", "Dark")];
@@ -31,7 +44,12 @@ const THEMES: [(&str, &str); 3] = [("system", "System"), ("light", "Light"), ("d
 /// PNG of an app's real icon, read from its bundle. Only `.app` bundles; never sandbox containers.
 #[tauri::command]
 fn app_icon(path: String) -> Result<tauri::ipc::Response, String> {
-    if !path.ends_with(".app") || !Path::new(&path).is_dir() {
+    let app = if cfg!(windows) {
+        path.to_lowercase().ends_with(".exe") && Path::new(&path).is_file()
+    } else {
+        path.ends_with(".app") && Path::new(&path).is_dir()
+    };
+    if !app {
         return Err("not an app bundle".into());
     }
     icon::png(&path, 56).map(tauri::ipc::Response::new).ok_or_else(|| "no icon".into())
@@ -45,6 +63,30 @@ fn notify(title: String, body: String, kind: Option<String>) -> Result<(), Strin
 }
 
 /// Opens one of a fixed set of places, so a "fix" button in an error state does something real.
+#[cfg(windows)]
+#[tauri::command]
+fn open_target(target: &str) -> Result<(), String> {
+    let journal = stowaway_core::journal::Journal::for_home(&stowaway_core::rules::home_dir()).path;
+    let place = match target {
+        "login-items" => "ms-settings:startupapps".to_string(),
+        "privacy" => "ms-settings:privacy".to_string(),
+        "accessibility" => "ms-settings:easeofaccess".to_string(),
+        "disk-utility" => "diskmgmt.msc".to_string(),
+        "system-settings" => "ms-settings:".to_string(),
+        "activity-monitor" => "taskmgr.exe".to_string(),
+        "system-information" => "msinfo32.exe".to_string(),
+        "journal" if journal.exists() => {
+            // Explorer opens with the journal selected.
+            let ok = win::cmd("explorer.exe").arg(format!("/select,{}", journal.display())).spawn().is_ok();
+            return ok.then_some(()).ok_or_else(|| "Windows couldn’t open it.".into());
+        }
+        "journal" => return Err("There is no journal yet. It is created with the first move.".into()),
+        _ => return Err(format!("unknown target {target}")),
+    };
+    win::open(&place).then_some(()).ok_or_else(|| "Windows couldn’t open it.".into())
+}
+
+#[cfg(not(windows))]
 #[tauri::command]
 fn open_target(target: &str) -> Result<(), String> {
     let home = std::env::var("HOME").map_err(|e| e.to_string())?;
@@ -66,6 +108,19 @@ fn open_target(target: &str) -> Result<(), String> {
 }
 
 /// External volumes as macOS reports them, read only: `diskutil info` on each mount in /Volumes. Never writes.
+#[cfg(windows)]
+#[tauri::command]
+fn volumes() -> Vec<serde_json::Value> {
+    win::drives::volumes()
+}
+
+#[cfg(windows)]
+#[tauri::command(async)]
+fn disk_io() -> std::collections::HashMap<String, [u64; 2]> {
+    win::drives::disk_io()
+}
+
+#[cfg(not(windows))]
 #[tauri::command]
 fn volumes() -> Vec<serde_json::Value> {
     let Ok(dir) = std::fs::read_dir("/Volumes") else { return vec![] };
@@ -97,6 +152,7 @@ fn volumes() -> Vec<serde_json::Value> {
 
 /// Bytes read and written since boot, per whole disk ("disk9" -> [read, written]), from the storage drivers'
 /// counters. The UI turns two readings into speeds.
+#[cfg(not(windows))]
 #[tauri::command(async)]
 fn disk_io() -> std::collections::HashMap<String, [u64; 2]> {
     let out = Command::new("/usr/sbin/ioreg")
@@ -107,6 +163,7 @@ fn disk_io() -> std::collections::HashMap<String, [u64; 2]> {
     parse_io(&out)
 }
 
+#[cfg_attr(windows, allow(dead_code))]
 fn parse_io(text: &str) -> std::collections::HashMap<String, [u64; 2]> {
     let num = |line: &str, key: &str| {
         line.split(key)
@@ -151,6 +208,7 @@ fn appearance_checked(app: AppHandle, theme: String) {
     }
 }
 
+#[cfg_attr(windows, allow(dead_code))]
 fn menu(app: &AppHandle) -> tauri::Result<Menu<Wry>> {
     let menu = Menu::default(app)?;
     let items: Vec<CheckMenuItem<Wry>> = THEMES
@@ -179,11 +237,13 @@ pub(crate) fn to_menu_bar(app: &AppHandle) {
     if let Some(w) = app.get_webview_window("main") {
         let _ = w.hide();
     }
+    #[cfg(target_os = "macos")]
     let _ = app.set_activation_policy(tauri::ActivationPolicy::Accessory);
 }
 
 fn show_main(app: &AppHandle) {
     // Back in the Dock while the window is open.
+    #[cfg(target_os = "macos")]
     let _ = app.set_activation_policy(tauri::ActivationPolicy::Regular);
     if let Some(w) = app.get_webview_window("main") {
         let _ = w.show();
@@ -193,9 +253,12 @@ fn show_main(app: &AppHandle) {
 
 fn main() {
     // The setuid fan helper is a copy of this binary: as root it does fan control and nothing else.
+    #[cfg(not(windows))]
     let args: Vec<String> = std::env::args().skip(1).collect();
     // SAFETY: geteuid has no preconditions.
+    #[cfg(not(windows))]
     let root = unsafe { libc::geteuid() } == 0;
+    #[cfg(not(windows))]
     if root || args.first().map(String::as_str) == Some("--fan") {
         std::process::exit(if args.first().map(String::as_str) == Some("--fan") && root {
             sensors::fan_cli(&args[1..])
@@ -208,7 +271,10 @@ fn main() {
     if let Some(code) = engine::child(&std::env::args().collect::<Vec<_>>()) {
         std::process::exit(code);
     }
-    tauri::Builder::default()
+    let builder = tauri::Builder::default();
+    #[cfg(windows)]
+    let builder = builder.plugin(tauri_plugin_notification::init());
+    builder
         // Size and position only: closing hides the window, and a remembered "hidden" would launch with no window.
         .plugin(
             tauri_plugin_window_state::Builder::default()
@@ -278,6 +344,8 @@ fn main() {
             stay::install(app.handle());
             widget::start(app.handle().clone());
             let handle = app.handle();
+            // Windows puts an app menu on every window, popover and widget included; Appearance is in Settings there.
+            #[cfg(not(windows))]
             app.set_menu(menu(handle)?)?;
             app.on_menu_event(|app, e| {
                 let id = e.id().as_ref();
@@ -297,15 +365,15 @@ fn main() {
             let tray_menu = Menu::with_items(
                 handle,
                 &[
-                    &MenuItem::with_id(handle, "tray:open", "Open iStash", true, None::<&str>)?,
+                    &MenuItem::with_id(handle, "tray:open", format!("Open {APP}"), true, None::<&str>)?,
                     &PredefinedMenuItem::separator(handle)?,
-                    &MenuItem::with_id(handle, "tray:quit", "Quit iStash", true, None::<&str>)?,
+                    &MenuItem::with_id(handle, "tray:quit", format!("Quit {APP}"), true, None::<&str>)?,
                 ],
             )?;
             TrayIconBuilder::with_id("main")
                 .icon(Image::from_bytes(include_bytes!("../icons/tray.png"))?)
                 .icon_as_template(true)
-                .tooltip("iStash")
+                .tooltip(APP)
                 .menu(&tray_menu)
                 .show_menu_on_left_click(false)
                 .on_tray_icon_event(|tray, ev| {
@@ -326,7 +394,15 @@ fn main() {
                     let scale = pop.scale_factor().unwrap_or(2.0);
                     let (pos, size) = (rect.position.to_physical::<f64>(scale), rect.size.to_physical::<f64>(scale));
                     let x = pos.x + size.width / 2.0 - POP_W / 2.0 * scale;
-                    let _ = pop.set_position(PhysicalPosition::new(x, pos.y + size.height + 4.0 * scale));
+                    // Windows' taskbar is usually at the bottom: open above the icon there.
+                    let below = pos.y + size.height + 4.0 * scale;
+                    let above = pos.y - pop.outer_size().map_or(0.0, |s| s.height as f64) - 4.0 * scale;
+                    let low = pop
+                        .current_monitor()
+                        .ok()
+                        .flatten()
+                        .is_some_and(|m| pos.y > m.position().y as f64 + m.size().height as f64 / 2.0);
+                    let _ = pop.set_position(PhysicalPosition::new(x, if low { above.max(0.0) } else { below }));
                     let _ = pop.show();
                     let _ = pop.set_focus();
                 })
@@ -343,7 +419,7 @@ fn main() {
             Ok(())
         })
         .build(tauri::generate_context!())
-        .expect("failed to start iStash")
+        .expect("failed to start the app")
         .run(|app, event| match event {
             // Closing the window, or Quit from the Dock or ⌘Q, leaves iStash running in the menu bar and on the
             // screen edge, without a Dock icon. "Quit iStash" in the menu-bar icon's menu quits for real
@@ -356,6 +432,7 @@ fn main() {
                 api.prevent_exit();
                 to_menu_bar(app);
             }
+            #[cfg(target_os = "macos")]
             RunEvent::Reopen { .. } => show_main(app),
             _ => {}
         });

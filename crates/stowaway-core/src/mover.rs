@@ -12,7 +12,7 @@ use crate::scan::{disk_usage, drive_of};
 use crate::{fail, Fail, Result};
 use std::path::{Component, Path, PathBuf};
 
-/// Moved folders land in `/Volumes/<drive>/Stowaway/<path under home>`.
+/// Moved folders land in `/Volumes/<drive>/Stowaway/<path under home>` (Windows: `E:\Stowaway\…`).
 pub const OFFLOAD_DIR: &str = "Stowaway";
 /// Folders the prototype moved, which Stowaway may bring back too.
 const LEGACY_OFFLOAD_DIR: &str = "Mac Offload";
@@ -47,9 +47,10 @@ impl<'a> Mover<'a> {
     }
 
     fn rel_under_home(&self, path: &Path) -> Result<String> {
-        let plain = path.components().all(|c| matches!(c, Component::RootDir | Component::Normal(_)));
+        let plain =
+            path.components().all(|c| matches!(c, Component::Prefix(_) | Component::RootDir | Component::Normal(_)));
         match path.strip_prefix(&self.cat.home) {
-            Ok(r) if !r.as_os_str().is_empty() && path.is_absolute() && plain => Ok(r.to_string_lossy().into_owned()),
+            Ok(r) if !r.as_os_str().is_empty() && path.is_absolute() && plain => Ok(rules::slashed(r)),
             _ => fail(format!("Only folders inside your home folder can be moved, not {}.", path.display())),
         }
     }
@@ -94,12 +95,13 @@ impl<'a> Mover<'a> {
         self.not_in_use(path)?;
 
         let vol = fsx::volume(drive)?;
-        if !drive.starts_with("/Volumes") || vol.mount != drive || drive.canonicalize()? == Path::new("/") {
+        if !fsx::is_other_drive(drive, &vol) {
             return fail(format!("{} is not a connected drive.", drive.display()));
         }
         if !vol.can_hold() {
             return fail(format!(
-                "That drive cannot hold app data: it must be a writable APFS or Mac OS Extended drive (it is {}{}).",
+                "That drive cannot hold app data: it must be a writable {} (it is {}{}).",
+                fsx::HOLDING_FS,
                 vol.fstype,
                 if vol.readonly { ", read-only" } else { "" }
             ));
@@ -109,7 +111,7 @@ impl<'a> Mover<'a> {
         if !same_volume && vol.free < size + size / 10 + GB {
             return fail("Not enough space on that drive.");
         }
-        let dest = drive.join(OFFLOAD_DIR).join(&rel);
+        let dest = drive.join(OFFLOAD_DIR).join(rel.replace('/', std::path::MAIN_SEPARATOR_STR));
         if lexists(&dest) {
             return fail(format!("{} already exists on that drive.", dest.display()));
         }
@@ -162,7 +164,7 @@ impl<'a> Mover<'a> {
         crate::step("move:aside-unjournaled");
         j(Step::Aside)?;
         crate::step("move:aside");
-        if let Err(e) = std::os::unix::fs::symlink(dest, path) {
+        if let Err(e) = fsx::link(dest, path) {
             let _ = std::fs::rename(&aside, path);
             return undo_copy(e.into());
         }
@@ -184,9 +186,9 @@ impl<'a> Mover<'a> {
     pub fn plan_bring_back(&self, path: &Path) -> Result<Plan> {
         self.rel_under_home(path)?;
         let show = self.cat.show(path);
-        let target = std::fs::read_link(path).map_err(|_| Fail(format!("{show} is not a moved folder.")))?;
+        let target = fsx::read_link(path).map_err(|_| Fail(format!("{show} is not a moved folder.")))?;
         let drive = drive_of(&target).ok_or_else(|| Fail(format!("{show} does not point to a drive.")))?;
-        let root = Path::new("/Volumes").join(&drive);
+        let root = fsx::drive_root(&drive);
         if !target.starts_with(root.join(OFFLOAD_DIR)) && !target.starts_with(root.join(LEGACY_OFFLOAD_DIR)) {
             return fail(format!("{show} was linked by hand, not by Stowaway; bring it back by hand."));
         }
@@ -236,7 +238,7 @@ impl<'a> Mover<'a> {
             return undo_copy(e);
         }
         let dir = path.parent().unwrap();
-        if let Err(e) = std::fs::remove_file(path) {
+        if let Err(e) = fsx::unlink(path) {
             return undo_copy(e.into());
         }
         fsx::sync_dir(dir);
@@ -244,7 +246,7 @@ impl<'a> Mover<'a> {
         j(Step::Unlinked)?;
         crate::step("back:unlinked");
         if let Err(e) = std::fs::rename(&tmp, path) {
-            let _ = std::os::unix::fs::symlink(target, path);
+            let _ = fsx::link(target, path);
             return undo_copy(e.into());
         }
         fsx::sync_dir(dir);
@@ -288,7 +290,7 @@ impl<'a> Mover<'a> {
 
 fn copy_error(e: std::io::Error) -> Fail {
     // EPERM is the privacy control; EACCES (also PermissionDenied) is an unreadable file, named in `e`.
-    if e.raw_os_error() == Some(libc::EPERM) {
+    if cfg!(target_os = "macos") && e.raw_os_error() == Some(libc::EPERM) {
         return Fail(
             "macOS blocked access to the drive, so nothing was changed. Allow Stowaway in System Settings → \
              Privacy & Security → Files and Folders (Removable Volumes), then try again."
@@ -298,10 +300,10 @@ fn copy_error(e: std::io::Error) -> Fail {
     Fail(format!("Copy failed, so nothing was changed: {e}"))
 }
 
-/// Is the drive a path on `/Volumes/<drive>/…` lives on connected?
+/// Is the drive a path on `/Volumes/<drive>/…` (Windows: `E:\…`) lives on connected?
 fn drive_connected(p: &Path) -> bool {
     drive_of(p).is_some_and(|d| {
-        let root = Path::new("/Volumes").join(d);
+        let root = fsx::drive_root(&d);
         fsx::volume(&root).is_ok_and(|v| v.mount == root)
     })
 }
@@ -313,7 +315,7 @@ fn delete_drive_copy(target: &Path) -> std::io::Result<()> {
     }
     let mut dir = target.parent();
     while let Some(d) = dir {
-        if d.parent() == Some(Path::new("/Volumes")) || std::fs::remove_dir(d).is_err() {
+        if fsx::is_drive_root(d) || std::fs::remove_dir(d).is_err() {
             break;
         }
         dir = d.parent();
@@ -323,7 +325,7 @@ fn delete_drive_copy(target: &Path) -> std::io::Result<()> {
 
 fn recover_move(path: &Path, dest: &Path, step: Step, j: &dyn Fn(Step) -> Result<()>) -> Result<String> {
     let aside = sibling(path, ASIDE);
-    let linked = std::fs::read_link(path).is_ok_and(|t| t == dest);
+    let linked = fsx::read_link(path).is_ok_and(|t| t == dest);
     if linked {
         if step < Step::Copied {
             return Ok(format!("needs attention: linked to {} before the copy was checked.", dest.display()));
@@ -359,7 +361,7 @@ fn recover_move(path: &Path, dest: &Path, step: Step, j: &dyn Fn(Step) -> Result
 
 fn recover_back(path: &Path, target: &Path, step: Step, j: &dyn Fn(Step) -> Result<()>) -> Result<String> {
     let tmp = sibling(path, RESTORING);
-    if std::fs::read_link(path).is_ok_and(|t| t == target) {
+    if fsx::read_link(path).is_ok_and(|t| t == target) {
         // The link is still there and the drive still has everything; drop the unfinished copy.
         if lexists(&tmp) {
             fsx::remove_tree(&tmp)?;

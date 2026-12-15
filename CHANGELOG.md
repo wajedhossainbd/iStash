@@ -5,6 +5,14 @@ updates installed copies through the app itself.
 
 ## Unreleased
 
+### Added
+- **WinStash**, the Windows version, from the same code. It moves app data (AppData caches, models, SDKs) to another
+  drive and leaves a junction behind, so apps keep working; no administrator rights or Developer Mode needed. It has
+  the drive list with Safely Remove, Memory and Focus, the cleaner, the speed test, quick toggles (keep awake, lock,
+  Recycle Bin, desktop icons), start at login and Windows notifications. Not on Windows yet: fan control and
+  temperatures, and Phone unlock (shown as coming soon). Every release includes `WinStash-setup.exe`; it doesn't
+  update itself yet, so download new versions from the release page.
+
 ### Changed
 - **Pair your phone without Terminal.** Phone unlock's Pair now asks for your Mac password in iStash itself, shows
   the code to scan right there, and tells you when the phone is paired. Set up goes straight on to pairing. If you set

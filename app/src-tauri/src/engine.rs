@@ -77,6 +77,7 @@ fn objection(cat: &Catalog, mount: &Path) -> Option<String> {
 }
 
 /// At launch: finish or undo whatever a crash interrupted, start refusing unsafe ejects, and watch jobs.
+#[cfg_attr(windows, allow(clippy::forget_non_drop))] // the Windows guard is a no-op
 pub fn start() {
     let cat = Catalog::for_user();
     let _ = Mover::new(&cat, &idle).recover();
@@ -160,7 +161,7 @@ pub fn scan_home() -> Value {
             })
         })
         .collect();
-    let mac = fsx::volume(Path::new("/")).ok();
+    let mac = fsx::volume(&crate::mem::system_root()).ok();
     json!({
         "folders": folders, "checked": items.len(),
         "mac": { "total": mac.as_ref().map_or(0, |v| v.total), "free": mac.as_ref().map_or(0, |v| v.free) },
@@ -177,7 +178,7 @@ pub fn plan(kind: String, path: String, drive: Option<String>) -> Value {
     let users = procs::in_use(&cat, p);
     let m = Mover::new(&cat, &idle);
     let res = match kind.as_str() {
-        "move" => m.plan_move(p, &Path::new("/Volumes").join(drive.unwrap_or_default())),
+        "move" => m.plan_move(p, &fsx::drive_root(&drive.unwrap_or_default())),
         _ => m.plan_bring_back(p),
     };
     match res {
@@ -201,9 +202,11 @@ pub fn start_job(kind: String, path: String, drive: Option<String>, quit: bool) 
     let in_use = |q: &Path| procs::in_use(&cat, q);
     let m = Mover::new(&cat, &in_use);
     let back = kind != "move";
-    let mount = Path::new("/Volumes").join(drive.clone().unwrap_or_default());
+    let mount = fsx::drive_root(&drive.clone().unwrap_or_default());
     let pl = if back { m.plan_bring_back(&p) } else { m.plan_move(&p, &mount) }.map_err(|e| e.0)?;
     let mut cmd = Command::new(std::env::current_exe().map_err(|e| e.to_string())?);
+    #[cfg(windows)]
+    std::os::windows::process::CommandExt::creation_flags(&mut cmd, 0x0800_0000); // no console window
     cmd.arg("--engine").arg(if back { "back" } else { "move" }).arg(&p);
     if !back {
         cmd.arg(&mount);
@@ -269,18 +272,23 @@ pub fn stop_job(path: String) -> Result<(), String> {
 /// Eject a drive, unless apps that keep data on it are open (the same rule the eject guard applies to Finder).
 #[tauri::command(async)]
 pub fn eject(name: String) -> Result<(), String> {
-    let mount = Path::new("/Volumes").join(&name);
+    let mount = fsx::drive_root(&name);
     if JOBS.lock().map_err(|e| e.to_string())?.iter().any(|j| j.drive == name) {
         return Err(format!("{name} is in use: a folder is being copied. Stop it or wait. Nothing was changed."));
     }
     if let Some(why) = objection(&Catalog::for_user(), &mount) {
         return Err(why);
     }
-    let out = Command::new("/usr/sbin/diskutil").arg("eject").arg(&mount).output().map_err(|e| e.to_string())?;
-    if out.status.success() {
-        Ok(())
-    } else {
-        Err(format!("macOS couldn’t eject {name}: {}", String::from_utf8_lossy(&out.stderr).trim()))
+    #[cfg(windows)]
+    return crate::win::drives::eject(&name);
+    #[cfg(not(windows))]
+    {
+        let out = Command::new("/usr/sbin/diskutil").arg("eject").arg(&mount).output().map_err(|e| e.to_string())?;
+        if out.status.success() {
+            Ok(())
+        } else {
+            Err(format!("macOS couldn’t eject {name}: {}", String::from_utf8_lossy(&out.stderr).trim()))
+        }
     }
 }
 

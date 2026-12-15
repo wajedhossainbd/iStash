@@ -20,6 +20,7 @@ pub enum Verdict {
 }
 
 /// Generic rules, first match wins (after recipes).
+#[cfg(not(windows))]
 pub const RULES: &[(&str, Verdict, &str)] = &[
     ("Documents", Verdict::Keep, "Your documents stay on this Mac."),
     ("Documents/*", Verdict::Keep, "Your documents stay on this Mac."),
@@ -43,6 +44,7 @@ pub const RULES: &[(&str, Verdict, &str)] = &[
 /// Where to look for big folders (relative to home). Recipe folders are added to this.
 /// Other apps' private folders (Library/Containers, Library/Group Containers) are deliberately not read:
 /// macOS asks permission every time, and that data can never be moved anyway.
+#[cfg(not(windows))]
 pub const SCAN: &[&str] = &[
     ".*",
     "Library/Application Support/*",
@@ -53,6 +55,7 @@ pub const SCAN: &[&str] = &[
 ];
 
 /// Privacy-protected Apple folders: reading them makes macOS ask permission, so they are not measured.
+#[cfg(not(windows))]
 pub const SKIP: &[&str] = &[
     "Library/Application Support/AddressBook",
     "Library/Application Support/CallHistory*",
@@ -69,10 +72,12 @@ pub const SKIP: &[&str] = &[
 ];
 
 /// Never read, whatever a recipe or scan pattern says.
+#[cfg(not(windows))]
 pub const NEVER_READ: &[&str] =
     &["Library/Containers", "Library/Containers/*", "Library/Group Containers", "Library/Group Containers/*"];
 
 /// Never moved by Stowaway, whatever a recipe says.
+#[cfg(not(windows))]
 pub const NEVER_MOVE: &[&str] = &[
     "Documents",
     "Documents/*",
@@ -87,9 +92,11 @@ pub const NEVER_MOVE: &[&str] = &[
 ];
 
 /// Links outside home that may point to a moved folder on a drive.
+#[cfg(not(windows))]
 pub const EXTRA_LINKS: &[&str] = &["/opt/homebrew/share/*", "/usr/local/share/*"];
 
 /// Readable names for bare programs.
+#[cfg(not(windows))]
 pub const PROCESS_NAMES: &[(&str, &str)] = &[
     ("claude", "Claude Code (CLI)"),
     ("node", "Node.js"),
@@ -98,7 +105,83 @@ pub const PROCESS_NAMES: &[(&str, &str)] = &[
     ("com.apple.Virtualization.VirtualMachine", "Virtual machines (Claude Cowork, Docker)"),
 ];
 
+// Windows (WinStash): paths relative to %USERPROFILE%, written with `/`.
+#[cfg(windows)]
+pub const RULES: &[(&str, Verdict, &str)] = &[
+    ("Documents", Verdict::Keep, "Your documents stay on this PC."),
+    ("Documents/*", Verdict::Keep, "Your documents stay on this PC."),
+    ("OneDrive*", Verdict::Keep, "OneDrive sync folder."),
+    (
+        "AppData/Local/Packages/*",
+        Verdict::Keep,
+        "Microsoft Store app: Windows keeps its data in place, so moving it breaks the app.",
+    ),
+    ("AppData/Local/Microsoft/*", Verdict::Keep, "Windows data."),
+    ("AppData/Roaming/Microsoft/*", Verdict::Keep, "Windows data."),
+    ("AppData/Local/Temp", Verdict::Keep, "Temporary files: clean them instead (Tune → Clean)."),
+    ("AppData/Local/Programs/*", Verdict::Keep, "Installed programs: move them with their own installer."),
+];
+
+/// Where to look for big folders (relative to home). Recipe folders are added to this.
+#[cfg(windows)]
+pub const SCAN: &[&str] = &[".*", "AppData/Local/*", "AppData/Roaming/*", "AppData/LocalLow/*"];
+
+/// Windows' own leftovers in the profile: junctions for old programs that deny reading, never real data.
+#[cfg(windows)]
+pub const SKIP: &[&str] = &[
+    "AppData/Local/Application Data",
+    "AppData/Local/History",
+    "AppData/Local/Temporary Internet Files",
+    "AppData/Local/ElevatedDiagnostics",
+    "AppData/Local/Microsoft",
+    "AppData/Roaming/Microsoft",
+];
+
+/// Never read, whatever a recipe or scan pattern says: Store apps' data is never moved and slow to measure.
+#[cfg(windows)]
+pub const NEVER_READ: &[&str] = &["AppData/Local/Packages", "AppData/Local/Packages/*"];
+
+/// Never moved, whatever a recipe says.
+#[cfg(windows)]
+pub const NEVER_MOVE: &[&str] = &[
+    "Documents",
+    "Documents/*",
+    "OneDrive*",
+    "AppData",
+    "AppData/Local",
+    "AppData/Roaming",
+    "AppData/LocalLow",
+    "AppData/Local/Packages",
+    "AppData/Local/Packages/*",
+    "AppData/Local/Microsoft",
+    "AppData/Local/Microsoft/*",
+    "AppData/Roaming/Microsoft",
+    "AppData/Roaming/Microsoft/*",
+];
+
+/// Links outside home that may point to a moved folder on a drive.
+#[cfg(windows)]
+pub const EXTRA_LINKS: &[&str] = &[];
+
+/// Readable names for bare programs (the program's file name without `.exe`).
+#[cfg(windows)]
+pub const PROCESS_NAMES: &[(&str, &str)] = &[
+    ("claude", "Claude Code (CLI)"),
+    ("node", "Node.js"),
+    ("python", "Python"),
+    ("python3", "Python"),
+    ("pythonw", "Python"),
+    ("java", "Java (Gradle, Android Studio)"),
+    ("vmmem", "Virtual machines (WSL, Docker)"),
+    ("Code", "Visual Studio Code"),
+    ("chrome", "Google Chrome"),
+    ("msedge", "Microsoft Edge"),
+];
+
+#[cfg(not(windows))]
 const RECIPES_TOML: &str = include_str!("../recipes.toml");
+#[cfg(windows)]
+const RECIPES_TOML: &str = include_str!("../recipes-windows.toml");
 
 #[derive(Debug, Clone, Deserialize)]
 pub struct Recipe {
@@ -140,6 +223,22 @@ pub fn builtin_recipes() -> Vec<Recipe> {
     toml::from_str::<RecipeFile>(RECIPES_TOML).expect("recipes.toml is valid").recipe
 }
 
+/// The user's home folder: `$HOME` on macOS, `%USERPROFILE%` on Windows.
+pub fn home_dir() -> PathBuf {
+    let var = if cfg!(windows) { "USERPROFILE" } else { "HOME" };
+    std::env::var_os(var).map(PathBuf::from).unwrap_or_else(|| panic!("{var} is set"))
+}
+
+/// A relative path with `/` between folders on every system, as the patterns here are written.
+pub fn slashed(rel: &Path) -> String {
+    let s = rel.to_string_lossy();
+    if cfg!(windows) {
+        s.replace('\\', "/")
+    } else {
+        s.into_owned()
+    }
+}
+
 /// Everything needed to judge a folder: home, recipes and the user's own keep list.
 #[derive(Debug, Clone)]
 pub struct Catalog {
@@ -156,13 +255,13 @@ impl Catalog {
 
     /// Catalog for the current user (`$HOME`).
     pub fn for_user() -> Self {
-        Self::new(std::env::var_os("HOME").expect("HOME is set"))
+        Self::new(home_dir())
     }
 
     /// Path under home without the home prefix; paths outside home stay absolute.
     pub fn rel_of(&self, path: &Path) -> String {
         match path.strip_prefix(&self.home) {
-            Ok(rel) if !rel.as_os_str().is_empty() => rel.to_string_lossy().into_owned(),
+            Ok(rel) if !rel.as_os_str().is_empty() => slashed(rel),
             _ => path.to_string_lossy().into_owned(),
         }
     }
@@ -170,7 +269,7 @@ impl Catalog {
     /// `~/x` for paths under home.
     pub fn show(&self, path: &Path) -> String {
         match path.strip_prefix(&self.home) {
-            Ok(rel) if !rel.as_os_str().is_empty() => format!("~/{}", rel.to_string_lossy()),
+            Ok(rel) if !rel.as_os_str().is_empty() => format!("~/{}", slashed(rel)),
             _ => path.to_string_lossy().into_owned(),
         }
     }
@@ -202,8 +301,12 @@ impl Catalog {
             }
         }
         let name = rel.rsplit('/').next().unwrap_or(rel).trim_start_matches('.');
-        if rel.starts_with("Library/Application Support/") {
+        if !cfg!(windows) && rel.starts_with("Library/Application Support/") {
             return (name.to_string(), Some(format!("/{}\\.app/", regex::escape(name))));
+        }
+        if cfg!(windows) && (rel.starts_with("AppData/Local/") || rel.starts_with("AppData/Roaming/")) {
+            // Any program inside a folder of that name, or a program of that name.
+            return (name.to_string(), Some(format!(r"(?i)\\{0}(\\|\.exe$)", regex::escape(name))));
         }
         (name.to_string(), None)
     }
@@ -260,7 +363,7 @@ pub fn fnmatch(pattern: &str, s: &str) -> bool {
     p[pi..].iter().all(|&c| c == '*')
 }
 
-#[cfg(test)]
+#[cfg(all(test, not(windows)))]
 mod tests {
     use super::*;
 

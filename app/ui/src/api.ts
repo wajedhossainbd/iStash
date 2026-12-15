@@ -254,7 +254,7 @@ export interface SpeedTest { key?: string; mode?: 'full' | 'down' | 'up'; down: 
 export interface DriveIo { read: number; write: number; avgRead: number; avgWrite: number; last: number | null }
 
 const CABLES: Cable[] = ['blue', 'orange', 'violet', 'green', 'pink', 'teal'];
-const HOLDS_LINKS = /^(APFS|Mac OS Extended)/;
+const HOLDS_LINKS = /^(APFS|Mac OS Extended|NTFS|ReFS)/;
 /** Real volumes as drives. A drive that still holds folders stays listed (missing) when unplugged; others drop out. */
 export function toDrives(vols: Volume[], prev: Drive[], holds: (id: string) => boolean, now = Date.now()): Drive[] {
   const used = new Set(prev.map((d) => d.cable));

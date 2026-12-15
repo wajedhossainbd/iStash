@@ -7,6 +7,7 @@ import './app.css';
 import { api, ApiError, type Metrics, type Plan, type State, type Theme } from './api';
 import * as screens from './screens';
 import type { Route, Ui, View } from './screens';
+import { forWindows, WIN } from './ui';
 
 const native = '__TAURI_INTERNALS__' in window;
 const ROUTES: Route[] = ['overview', 'offload', 'drives', 'memory', 'internet', 'clean', 'settings', 'onboarding', 'popover'];
@@ -49,6 +50,7 @@ function render() {
   else if (ui.route === 'widget') html = screens.widget(v);
   else if (ui.route === 'onboarding') html = `<div class="window no-sidebar">${screens.onboarding(v)}</div>`;
   else html = `<div class="window">${screens.sidebar(v)}<main class="content">${screens[ui.route](v)}</main>${screens.dialogFor(v)}</div>`;
+  if (WIN) html = forWindows(html);
   morphdom(root, `<div id="root">${html}</div>`, {
     onBeforeElUpdated: (from, to) => !(from.isEqualNode(to) || (animating && from.classList.contains('bay'))),
   });

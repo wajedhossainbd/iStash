@@ -39,6 +39,19 @@ The owner approved it on 14 Dec 2026 (exception recorded in `AGENTS.md`). The `f
 `fingit-macos-1.1.0.tar.gz` (Fingit 1.1.0 from Fingit PR 1, branch `claude/feat/easy-pairing`) and the 1.1.0 APK
 (debug-signed). Never run Set up / Update / Remove on the owner's Mac in tests. Next: a release-signed APK.
 
+## WinStash (Windows), branch `claude/feat/winstash` (15 Dec 2026)
+
+Same repo, separate app: `tauri.windows.conf.json` names it WinStash (`bd.wajed.winstash`, NSIS per-user installer).
+- Engine: Windows parts behind `cfg(windows)` in `fsx/win.rs` (volumes, copy, junctions), `procs/win.rs`,
+  `metrics/win.rs`, `diskarb_win.rs`; Windows rules and `recipes-windows.toml`. Tests: `crates/stowaway-core/tests/windows.rs`.
+- App: Windows twins in `app/src-tauri/src/win/`, swapped in by `#[cfg_attr(windows, path = ...)]` in `main.rs`.
+- UI: `forWindows()` in `ui.ts` swaps Mac words at render time; `WIN` hides fan control and Fingit.
+- Tested on the owner's Windows 11 laptop over SSH: engine and app tests, clippy, installer
+  build, app opens. Not tested: a real move to a USB drive, Safely Remove, Focus.
+- Build there: `cd app && ui\node_modules\.bin\tauri.cmd build` (or `npm run app:build` in `app/ui`).
+- Next: real move test with a test folder; a Windows release job (workflow change, needs the owner); Fingit for
+  Windows in the Fingit repo; volume-GUID link targets so a changed drive letter doesn't break links.
+
 ## Next
 
 In this order, unless the owner says otherwise:

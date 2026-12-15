@@ -2,9 +2,16 @@
 //! memory forecast. Read only.
 //! shortcut: the shell samples on its own thread until the agent serves metrics over its socket; then this goes.
 
+#[cfg(windows)]
+pub use crate::win::mem::{bundle, free_bytes};
+#[cfg(windows)]
+use crate::win::mem::{cores, system_busy, vm_used};
 use serde_json::{json, Value};
+#[cfg(not(windows))]
 use std::ffi::{c_void, CStr};
+#[cfg(not(windows))]
 use std::path::Path;
+#[cfg(not(windows))]
 use std::process::Command;
 use std::sync::Mutex;
 use std::time::Duration;
@@ -54,11 +61,13 @@ pub fn start() {
 
 /// Processes owned by other users (WindowServer, kernel_task, daemons) using at least 5% of a core. Reading another
 /// user's process needs root, but `ps` reports its CPU and memory to anyone.
+#[cfg(not(windows))]
 fn system_busy() -> Vec<(String, f64, u64)> {
     let out = Command::new("/bin/ps").args(["-Aceo", "uid=,pcpu=,rss=,comm="]).output();
     out.map(|o| parse_ps_busy(&String::from_utf8_lossy(&o.stdout), unsafe { libc::getuid() })).unwrap_or_default()
 }
 
+#[cfg_attr(windows, allow(dead_code))]
 fn parse_ps_busy(text: &str, me: u32) -> Vec<(String, f64, u64)> {
     let mut by_name: std::collections::HashMap<String, (f64, u64)> = Default::default();
     for line in text.lines() {
@@ -77,6 +86,7 @@ fn parse_ps_busy(text: &str, me: u32) -> Vec<(String, f64, u64)> {
     by_name.into_iter().filter(|(_, (c, _))| *c >= 5.0).map(|(n, (c, r))| (n, c, r)).collect()
 }
 
+#[cfg(not(windows))]
 fn sysctl<T: Copy>(name: &CStr) -> Option<T> {
     let mut v = std::mem::MaybeUninit::<T>::uninit();
     let mut len = std::mem::size_of::<T>();
@@ -87,6 +97,7 @@ fn sysctl<T: Copy>(name: &CStr) -> Option<T> {
 }
 
 /// (in use, compressed) the way Activity Monitor counts them: app memory + wired + compressed.
+#[cfg(not(windows))]
 #[allow(deprecated)] // libc points to the mach2 crate for these
 fn vm_used() -> (u64, u64) {
     let mut info: libc::vm_statistics64 = unsafe { std::mem::zeroed() };
@@ -110,6 +121,7 @@ fn vm_used() -> (u64, u64) {
 }
 
 /// Memory nothing is using right now (free pages), for measuring what a purge gave back.
+#[cfg(not(windows))]
 #[allow(deprecated)]
 pub fn free_bytes() -> u64 {
     let mut info: libc::vm_statistics64 = unsafe { std::mem::zeroed() };
@@ -129,6 +141,7 @@ pub fn free_bytes() -> u64 {
     info.free_count as u64 * unsafe { libc::sysconf(libc::_SC_PAGESIZE) } as u64
 }
 
+#[cfg(not(windows))]
 fn cores() -> String {
     match (sysctl::<i32>(c"hw.perflevel0.logicalcpu"), sysctl::<i32>(c"hw.perflevel1.logicalcpu")) {
         (Some(p), Some(e)) if e > 0 => format!("{p} performance, {e} efficiency cores"),
@@ -137,6 +150,7 @@ fn cores() -> String {
 }
 
 /// The app bundle for a process-group name, so the UI can show its real icon and offer Quit.
+#[cfg(not(windows))]
 pub fn bundle(name: &str) -> Option<String> {
     let home = std::env::var("HOME").unwrap_or_default();
     [
@@ -160,7 +174,7 @@ pub fn memory() -> Value {
     let mut history: Vec<u64> = l.samples.iter().rev().step_by(30).map(|x| x.swap_used as u64).collect();
     history.reverse();
     let mut apps: Vec<_> = s.apps.iter().filter(|a| a.rss > 50_000_000).collect();
-    apps.sort_by(|a, b| b.rss.cmp(&a.rss));
+    apps.sort_by_key(|a| std::cmp::Reverse(a.rss));
     // CPU as Activity Monitor shows it: 100% is one full core. The sampler gives a share of the whole Mac.
     let ncpu = std::thread::available_parallelism().map_or(1, |n| n.get()) as f64;
     let mut busy: Vec<(String, f64, u64)> =
@@ -171,7 +185,7 @@ pub fn memory() -> Value {
     json!({
         "t": s.t, "cpu": l.cpu, "cores": cores(), "netIn": l.net_in, "netOut": s.net_out_bps,
         "memTotal": s.mem_total, "memUsed": l.used.0, "compressed": l.used.1, "freePct": s.mem_free_pct,
-        "swap": s.swap_used, "diskFree": s.disk_free, "diskTotal": stowaway_core::fsx::volume(Path::new("/")).map_or(0, |v| v.total), "swapLimit": s.swap_used + s.disk_free.saturating_sub(DISK_FLOOR as u64),
+        "swap": s.swap_used, "diskFree": s.disk_free, "diskTotal": stowaway_core::fsx::volume(&system_root()).map_or(0, |v| v.total), "swapLimit": s.swap_used + s.disk_free.saturating_sub(DISK_FLOOR as u64),
         "history": history,
         "level": match f.level { Level::Ok => "ok", Level::Watch => "watch", Level::Warn => "warn", Level::Critical => "critical" },
         "minutesLeft": f.minutes_left, "reason": f.reason,
@@ -181,6 +195,21 @@ pub fn memory() -> Value {
 }
 
 /// Asks an app to quit normally (it can save its work or refuse), the way the Dock's Quit does.
+#[cfg(windows)]
+#[tauri::command]
+pub fn quit_app(path: String) -> Result<(), String> {
+    crate::win::mem::quit_app(path)
+}
+
+/// The startup disk: `/` on macOS, `C:\` on Windows.
+pub fn system_root() -> std::path::PathBuf {
+    #[cfg(windows)]
+    return crate::win::system_drive();
+    #[cfg(not(windows))]
+    return Path::new("/").to_path_buf();
+}
+
+#[cfg(not(windows))]
 #[tauri::command]
 pub fn quit_app(path: String) -> Result<(), String> {
     if !path.ends_with(".app") || !Path::new(&path).is_dir() {

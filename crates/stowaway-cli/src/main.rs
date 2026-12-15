@@ -108,12 +108,12 @@ fn who_uses(cat: &Catalog, path: &Path) -> Result<()> {
     Ok(())
 }
 
-/// A drive by name ("My SSD") or mount point ("/Volumes/My SSD").
+/// A drive by name ("My SSD", Windows "E:") or mount point ("/Volumes/My SSD", Windows "E:\\").
 fn drive_path(d: &str) -> PathBuf {
-    if d.starts_with('/') {
+    if Path::new(d).has_root() {
         abs(d)
     } else {
-        Path::new("/Volumes").join(d)
+        stowaway_core::fsx::drive_root(d.trim_end_matches(['\\', '/']))
     }
 }
 
