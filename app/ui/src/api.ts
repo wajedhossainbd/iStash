@@ -150,8 +150,9 @@ export interface State {
   /** Popover only: CPU split (percent, last 2 s), seconds since boot, and the quick toggles macOS reports. */
   sys?: { user: number; system: number; idle: number; uptime: number; awake: boolean; screenOn?: boolean; desktopIcons: boolean };
   /** Phone unlock (Fingit): installed, its daemon running, and an SVG QR code that downloads the Android app. */
-  /** canPair: this Fingit pairs inside iStash (1.1+); older ones need Update first. */
-  fingit?: { installed: boolean; running: boolean; canPair: boolean; apkQr: string };
+  /** canPair: this Fingit pairs inside iStash (1.1+); older ones need Update first. signed (Mac only): fingitd keeps
+   *  its Accessibility permission through updates (1.1.1+); false offers Update. */
+  fingit?: { installed: boolean; running: boolean; canPair: boolean; signed?: boolean; apkQr: string };
   /** Fans and temperatures (popover only). */
   sensors?: { fans: { rpm: number; min: number | null; max: number | null; manual?: boolean; target?: number | null }[]; cpu: { avg: number; max: number } | null; gpu: { avg: number; max: number } | null; sensors: { name: string; c: number }[] };
   loginNeedsApproval?: boolean; // macOS waits for the user to allow iStash in Login Items
@@ -353,7 +354,7 @@ export function mockState(now = Date.now()): State {
     forecast: strained(now),
     settings: { onboarded: false, theme: 'dark', login: true, menubar: true, dryRun: true, warnAt: 30, ejectGuard: true, updates: true, defaultDrive: null, cleanEvery: 'off', cleanAge: 7, widget: 'off', widgetSide: 'right', island: true, islandGlow: 'amber', islandSecs: 5, cleanKinds: ['caches', 'logs', 'temp'] },
     permissions: { volumes: false, notify: false },
-    fingit: { installed: false, running: false, canPair: true, apkQr: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><rect width="10" height="10" fill="#fff"/><path d="M1 1h3v3H1zM6 1h3v3H6zM1 6h3v3H1zM6 6h1v1H6zM8 8h1v1H8z"/></svg>' },
+    fingit: { installed: false, running: false, canPair: true, signed: true, apkQr: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><rect width="10" height="10" fill="#fff"/><path d="M1 1h3v3H1zM6 1h3v3H6zM1 6h3v3H1zM6 6h1v1H6zM8 8h1v1H8z"/></svg>' },
     scan: { running: false, checked: 0 },
     journalPath: '~/Library/Application Support/Stowaway/journal.jsonl',
     update: { available: null, busy: false, checked: null },
