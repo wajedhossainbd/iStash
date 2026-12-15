@@ -51,13 +51,13 @@ The owner approved it on 14 Dec 2026 (exception recorded in `AGENTS.md`). The `f
   (UAC; declining reads "Cancelled"). Pairing talks to `\\.\pipe\fingit-pair` (Fingit `docs/WINDOWS_ARCHITECTURE.md`);
   the wait polls with PeekNamedPipe so Cancel can close the pipe.
 - `scripts/fingit-bundle-windows.ps1` builds the bundle on Windows from a Fingit checkout (Fingit PR 2,
-  `claude/feat/windows`) and prints the hash. `fingit-windows-1.1.0.tar.gz` is on the release (0.1.40 uses it).
-- Open, PR 12 (`claude/fix/winstash-fingit-1-1-1`): points WinStash at `fingit-windows-1.1.1.tar.gz`. That uploaded
-  asset predates Fingit's firewall-on-all-networks and cp.log changes: rebuild it on the laptop, re-upload with
-  `--clobber` (nothing released uses it), update the hash in PR 12, then merge.
-- Open on Windows: after a phone unlock the lock screen still needs "A" + Enter. Lock/unlock once on the laptop, then
-  read `C:\ProgramData\Fingit\cp.log` (credential provider trace) and `audit.jsonl`. The laptop was offline when
-  this was written; a phone that can't reach it gets EHOSTUNREACH: same Wi-Fi, or Tailscale on both.
+  `claude/feat/windows`) and prints the hash. `fingit-windows-1.1.1.tar.gz` (and 1.1.0) are on the release.
+- Verified on the owner's laptop (16 Dec): the S9 unlocks Windows with no key press; `C:\ProgramData\Fingit\cp.log`
+  shows credential arrived → autologon → ReportResult 0 within 0.1 s. Phones that "can't reach" the laptop: same
+  Wi-Fi (Home Sweet Home_5G kept phones from it) or Tailscale on both; a clock off by more than 60 s is refused as
+  `clock_skew` (Fingit Android now says so instead of "can't reach").
+- WinStash doesn't update itself yet (no Windows update package): users install new versions by hand, and Fingit's
+  Update is only offered when Fingit can't pair.
 - UI: the same Phone unlock section and pairing sheet as the Mac, with Windows wording (password not PIN).
 
 ## WinStash (Windows), branch `claude/feat/winstash` (15 Dec 2026)

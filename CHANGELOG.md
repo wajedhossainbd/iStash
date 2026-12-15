@@ -5,6 +5,12 @@ updates installed copies through the app itself.
 
 ## Unreleased
 
+### Changed
+- **WinStash Phone unlock unlocks without a key press.** Fingit for Windows 1.1.1 signs in as soon as the phone's
+  unlock arrives, and setup turns off the Windows lock-screen picture so the sign-in screen is ready (Remove puts it
+  back). Fingit now accepts phones on every network type, including Wi-Fi that Windows marks Public. Updating from
+  1.1.0 no longer stops halfway when Fingit's service is running.
+
 ### Fixed
 - **Phone unlock no longer needs a key press after updates.** macOS dropped fingitd's Accessibility permission with
   every new Fingit, so after a phone unlock the lock screen waited for a key. Fingit 1.1.1 is signed with iStash's

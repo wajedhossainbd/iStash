@@ -16,9 +16,9 @@ use std::time::{Duration, Instant};
 const PIPE: &str = r"\\.\pipe\fingit-pair";
 const RELEASE: &str = "https://github.com/wajedhossainbd/iStash/releases/download/fingit";
 /// Each Fingit version gets its own file name, so older WinStash copies keep finding the file their hash matches.
-const TARBALL: &str = "fingit-windows-1.1.0.tar.gz";
+const TARBALL: &str = "fingit-windows-1.1.1.tar.gz";
 /// Made by `scripts/fingit-bundle-windows.ps1`; change it together with TARBALL.
-const FINGIT_SHA256: &str = "a0c4be424e061fdf50a331b8f9c3ab2f9a1e038dfda6da17baf8e82d38a783b4";
+const FINGIT_SHA256: &str = "2faae81ac2fd30e49468c198dc5364a53ffa2bed3a7a6f4a5c15fbc63ce1b808";
 const CP_KEY: &str = r"SOFTWARE\Microsoft\Windows\CurrentVersion\Authentication\Credential Providers\{41A8D037-EEF6-41F7-B8D7-E66CA36DAA94}";
 
 fn program_dir() -> std::path::PathBuf {
