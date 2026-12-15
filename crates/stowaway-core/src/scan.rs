@@ -3,7 +3,6 @@
 use crate::rules::{self, Catalog, Verdict};
 use serde::Serialize;
 use std::collections::{HashMap, HashSet};
-use std::os::unix::fs::MetadataExt;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Mutex;
@@ -97,14 +96,14 @@ pub fn disk_usage(path: &Path) -> u64 {
     let mut stack = vec![root];
     while let Some(dir) = stack.pop() {
         let Ok(m) = dir.metadata() else { continue };
-        total += m.blocks() * 512;
+        total += on_disk(&m);
         let Ok(entries) = std::fs::read_dir(&dir) else { continue };
         for e in entries.flatten() {
             let Ok(m) = e.metadata() else { continue }; // DirEntry::metadata does not follow links
             if m.is_dir() {
                 stack.push(e.path());
-            } else if m.nlink() < 2 || seen.insert((m.dev(), m.ino())) {
-                total += m.blocks() * 512;
+            } else if first_link(&m, &mut seen) {
+                total += on_disk(&m);
             }
         }
     }
@@ -129,15 +128,53 @@ pub fn sizes(paths: &[PathBuf], threads: usize) -> HashMap<PathBuf, u64> {
 }
 
 /// The drive a moved folder's link points to: `/Volumes/<drive>/…`.
+/// Windows: the drive letter (`E:`) of a link into a drive other than the system drive.
+#[allow(clippy::needless_return)] // one branch per system
 pub fn drive_of(target: &Path) -> Option<String> {
-    let mut c = target.strip_prefix("/Volumes").ok()?.components();
-    Some(c.next()?.as_os_str().to_string_lossy().into_owned())
+    #[cfg(windows)]
+    {
+        use std::path::{Component, Prefix};
+        let target = crate::fsx::read_link_text(target);
+        let Some(Component::Prefix(p)) = target.components().next() else { return None };
+        let (Prefix::Disk(l) | Prefix::VerbatimDisk(l)) = p.kind() else { return None };
+        let name = format!("{}:", (l as char).to_ascii_uppercase());
+        let system = std::env::var("SystemDrive").unwrap_or_else(|_| "C:".into());
+        return (!name.eq_ignore_ascii_case(&system)).then_some(name);
+    }
+    #[cfg(unix)]
+    {
+        let mut c = target.strip_prefix("/Volumes").ok()?.components();
+        Some(c.next()?.as_os_str().to_string_lossy().into_owned())
+    }
+}
+
+/// Bytes a file or folder entry takes on disk.
+fn on_disk(m: &std::fs::Metadata) -> u64 {
+    #[cfg(unix)]
+    return std::os::unix::fs::MetadataExt::blocks(m) * 512;
+    // shortcut: Windows counts file length, not allocated clusters (compressed or sparse files count in full).
+    #[cfg(windows)]
+    return if m.is_file() { m.len() } else { 0 };
+}
+
+/// False for the second and later names of a hard-linked file, so it counts once.
+#[cfg_attr(windows, allow(unused_variables))]
+#[allow(clippy::needless_return)] // one branch per system
+fn first_link(m: &std::fs::Metadata, seen: &mut HashSet<(u64, u64)>) -> bool {
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::MetadataExt;
+        return m.nlink() < 2 || seen.insert((m.dev(), m.ino()));
+    }
+    // shortcut: std has no stable file id on Windows; hard links (rare in app data) count once per name.
+    #[cfg(windows)]
+    true
 }
 
 pub fn make_item(cat: &Catalog, path: &Path, size: u64) -> Item {
     let rel = cat.rel_of(path);
     let (verdict, note) = cat.classify(&rel);
-    let target = std::fs::read_link(path).ok();
+    let target = crate::fsx::read_link(path).ok();
     Item {
         path: path.to_path_buf(),
         show: cat.show(path),
@@ -156,14 +193,29 @@ pub fn make_item(cat: &Catalog, path: &Path, size: u64) -> Item {
 
 /// One line for all sandboxed apps' data: never moved, and not measured (see `rules::SCAN`).
 pub fn sandboxed_item(cat: &Catalog) -> Item {
+    let (path, show, app, note) = if cfg!(windows) {
+        (
+            "AppData/Local/Packages",
+            "~/AppData/Local/Packages",
+            "Microsoft Store apps (WhatsApp, Spotify, Teams…)",
+            "Windows keeps Store apps' data in place, so it stays here. Not measured, to keep the scan quick. \
+             Clear space inside each app, or move the app itself in Settings → Apps → Installed apps → Move.",
+        )
+    } else {
+        (
+            "Library/Containers",
+            "~/Library/Containers and ~/Library/Group Containers",
+            "Sandboxed apps (WhatsApp, Office, Telegram…)",
+            "macOS stops these apps from following a link to another drive, so their data stays here. \
+             Not measured: reading it makes macOS ask for permission. Clear space inside each app instead.",
+        )
+    };
     Item {
-        path: cat.home.join("Library/Containers"),
-        show: "~/Library/Containers and ~/Library/Group Containers".into(),
-        app: "Sandboxed apps (WhatsApp, Office, Telegram…)".into(),
+        path: cat.home.join(path),
+        show: show.into(),
+        app: app.into(),
         verdict: Verdict::Keep,
-        note: "macOS stops these apps from following a link to another drive, so their data stays here. \
-               Not measured: reading it makes macOS ask for permission. Clear space inside each app instead."
-            .into(),
+        note: note.into(),
         steps: Vec::new(),
         size: None,
         moved: false,
@@ -209,7 +261,7 @@ pub fn subtract_nested(paths: &[PathBuf], sizes: &mut HashMap<PathBuf, u64>) {
     }
 }
 
-#[cfg(test)]
+#[cfg(all(test, not(windows)))]
 mod tests {
     use super::*;
     use std::fs;

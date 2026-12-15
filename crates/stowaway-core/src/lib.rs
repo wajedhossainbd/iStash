@@ -1,6 +1,10 @@
 //! Stowaway core: moves heavy app data to external drives while apps keep working.
 //! No UI here; the CLI and (later) the Tauri app call into this crate.
 
+#[cfg(target_os = "macos")]
+pub mod diskarb;
+#[cfg(windows)]
+#[path = "diskarb_win.rs"]
 pub mod diskarb;
 pub mod drives;
 pub mod forecast;
@@ -62,7 +66,12 @@ pub(crate) fn step(name: &str) {
     {
         if std::env::var("STOWAWAY_CRASH_AT").is_ok_and(|v| v == name) {
             // SAFETY: plain syscalls; SIGKILL ends the process like a crash or power loss would.
-            unsafe { libc::kill(libc::getpid(), libc::SIGKILL) };
+            #[cfg(unix)]
+            unsafe {
+                libc::kill(libc::getpid(), libc::SIGKILL)
+            };
+            #[cfg(windows)]
+            std::process::abort();
         }
         STEP_HOOK.with(|h| {
             if let Some(f) = h.borrow().as_ref() {

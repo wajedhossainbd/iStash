@@ -2,8 +2,11 @@
 //! macOS has no supported way to cap another app's memory, so Focus uses what it does allow: the other apps are
 //! marked background, which gives them less processor and disk time until Focus is turned off.
 
+#[cfg(windows)]
+use crate::win::tune::policy;
 use serde_json::{json, Value};
 use std::path::{Path, PathBuf};
+#[cfg(not(windows))]
 use std::process::Command;
 use std::sync::Mutex;
 use std::time::{Duration, SystemTime};
@@ -11,6 +14,7 @@ use stowaway_core::{procs, scan};
 
 static SLOWED: Mutex<Vec<i32>> = Mutex::new(Vec::new());
 
+#[cfg(not(windows))]
 fn policy(flag: &str, pid: i32) -> bool {
     Command::new("/usr/sbin/taskpolicy").args([flag, "-p", &pid.to_string()]).status().is_ok_and(|s| s.success())
 }
@@ -25,6 +29,7 @@ pub fn restore() {
 }
 
 /// Which processes Focus slows: apps from an Applications folder, except the focused one, macOS's own and iStash.
+#[cfg(not(windows))]
 pub fn others(table: &[procs::Proc], focus: &str, me: i32) -> Vec<i32> {
     let focus = format!("{}/", focus.trim_end_matches('/'));
     table
@@ -42,14 +47,39 @@ pub fn others(table: &[procs::Proc], focus: &str, me: i32) -> Vec<i32> {
         .collect()
 }
 
+/// Windows: programs with a window on screen, except the focused one, Windows' own and WinStash.
+#[cfg(windows)]
+pub fn others(table: &[procs::Proc], focus: &str, me: i32) -> Vec<i32> {
+    let shown = stowaway_core::procs::win_windows();
+    let windir = std::env::var("WINDIR").unwrap_or_else(|_| r"C:\Windows".into()).to_lowercase();
+    let own = std::env::current_exe().map(|p| p.to_string_lossy().to_lowercase()).unwrap_or_default();
+    table
+        .iter()
+        .filter(|p| {
+            let c = p.cmd.to_lowercase();
+            p.pid != me
+                && shown.contains_key(&(p.pid as u32))
+                && !c.starts_with(&windir)
+                && !c.eq_ignore_ascii_case(focus)
+                && c != own
+        })
+        .map(|p| p.pid)
+        .collect()
+}
+
 /// Focus on the app at `path`, or turn Focus off with null. Returns how many processes were slowed.
 /// shortcut: processes an app starts after this call are slowed only if they inherit it; pick the app again to refresh.
 #[tauri::command(async)]
 pub fn focus(path: Option<String>) -> Result<usize, String> {
     restore();
     let Some(path) = path else { return Ok(0) };
-    if !path.ends_with(".app") || !Path::new(&path).is_dir() {
-        return Err("not an app bundle".into());
+    let app = if cfg!(windows) {
+        path.to_lowercase().ends_with(".exe") && Path::new(&path).is_file()
+    } else {
+        path.ends_with(".app") && Path::new(&path).is_dir()
+    };
+    if !app {
+        return Err("not an app".into());
     }
     let pids: Vec<i32> = others(&procs::process_table(), &path, std::process::id() as i32)
         .into_iter()
@@ -63,6 +93,16 @@ pub fn focus(path: Option<String>) -> Result<usize, String> {
 /// Frees memory without a password: macOS's own memory_pressure tool asks for memory until 30% is free, which makes
 /// macOS compress and move to disk what idle apps hold. Returns the bytes that became free.
 /// (Clearing the file cache with purge needs an administrator, so it is not used.)
+#[cfg(windows)]
+#[tauri::command(async)]
+pub fn free_memory() -> Result<u64, String> {
+    let before = crate::mem::free_bytes();
+    crate::win::tune::trim_all();
+    std::thread::sleep(Duration::from_secs(2));
+    Ok(crate::mem::free_bytes().saturating_sub(before))
+}
+
+#[cfg(not(windows))]
 #[tauri::command(async)]
 pub fn free_memory() -> Result<u64, String> {
     // Idle memory goes to swap on the internal disk, so leave it alone when the disk is nearly full.
@@ -90,6 +130,14 @@ pub fn free_memory() -> Result<u64, String> {
     Ok(crate::mem::free_bytes().saturating_sub(before))
 }
 
+#[cfg(windows)]
+pub const KINDS: [(&str, &str, &str); 3] = [
+    ("temp", "Old temporary files", "Left behind by apps."),
+    ("crashdumps", "Crash dumps", "Saved when apps crashed; only needed to report a crash."),
+    ("reports", "Windows error reports", "Already sent, or never will be."),
+];
+
+#[cfg(not(windows))]
 pub const KINDS: [(&str, &str, &str); 4] = [
     ("caches", "App caches", "Apps rebuild them."),
     ("logs", "Logs", "Diagnostic logs."),
@@ -116,7 +164,8 @@ pub fn targets(home: &Path, tmp: &Path, kind: &str, now: SystemTime, days: u64) 
     let fresh = move |p: &Path| {
         days > 0 && now.duration_since(newest(p)).unwrap_or_default() < Duration::from_secs(days * 86400)
     };
-    let (dir, keep): (PathBuf, Box<dyn Fn(&std::fs::DirEntry) -> bool>) = match kind {
+    type Keep = Box<dyn Fn(&std::fs::DirEntry) -> bool>;
+    let (dir, keep): (PathBuf, Keep) = match kind {
         "caches" => (
             home.join("Library/Caches"),
             Box::new(|e| {
@@ -127,6 +176,8 @@ pub fn targets(home: &Path, tmp: &Path, kind: &str, now: SystemTime, days: u64) 
         "logs" => (home.join("Library/Logs"), Box::new(|_| false)),
         "derived" => (home.join("Library/Developer/Xcode/DerivedData"), Box::new(|_| false)),
         "temp" => (tmp.to_path_buf(), Box::new(|_| false)),
+        "crashdumps" => (home.join("AppData/Local/CrashDumps"), Box::new(|_| false)),
+        "reports" => (home.join("AppData/Local/Microsoft/Windows/WER/ReportArchive"), Box::new(|_| false)),
         _ => return vec![],
     };
     // A category folder that is itself a link lives on a drive; leave it alone.
@@ -142,7 +193,8 @@ pub fn targets(home: &Path, tmp: &Path, kind: &str, now: SystemTime, days: u64) 
 }
 
 fn places() -> (PathBuf, PathBuf) {
-    (PathBuf::from(std::env::var("HOME").unwrap_or_default()), std::env::temp_dir())
+    let home = std::env::var_os(if cfg!(windows) { "USERPROFILE" } else { "HOME" });
+    (home.map(PathBuf::from).unwrap_or_default(), std::env::temp_dir())
 }
 
 /// Sizes of everything the cleaner could remove. Changes nothing.
@@ -193,8 +245,10 @@ pub fn clean_run(kinds: Vec<String>, days: u64) -> u64 {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[cfg(unix)]
     use std::fs;
 
+    #[cfg(unix)] // the Mac cache layout
     #[test]
     fn cleaner_spares_links_apple_caches_and_fresh_temp() {
         let root = std::env::temp_dir().join(format!("stowaway-clean-test-{}", std::process::id()));
@@ -235,6 +289,7 @@ mod tests {
         fs::remove_dir_all(&root).unwrap();
     }
 
+    #[cfg(not(windows))] // the Mac filter; Windows filters live windows
     #[test]
     fn focus_slows_other_apps_only() {
         let p = |pid, cmd: &str| procs::Proc { pid, cmd: cmd.into() };

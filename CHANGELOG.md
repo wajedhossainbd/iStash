@@ -5,7 +5,12 @@ updates installed copies through the app itself.
 
 ## Unreleased
 
-Nothing yet.
+### Added
+- **WinStash**, the Windows version, from the same code. It moves app data (AppData caches, models, SDKs) to another
+  drive and leaves a junction behind, so apps keep working; no administrator rights or Developer Mode needed. It has
+  the drive list with Safely Remove, Memory and Focus, the cleaner, the speed test, quick toggles (keep awake, lock,
+  Recycle Bin, desktop icons), start at login and Windows notifications. Not on Windows yet: fan control and
+  temperatures, and Phone unlock (shown as coming soon). Not released yet: there is no Windows release job.
 
 ## 0.1.30 — 14 Dec 2026
 

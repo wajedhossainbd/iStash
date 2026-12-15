@@ -1,0 +1,201 @@
+# WinStash app recipes: the Windows twin of recipes.toml (same format, paths relative to %USERPROFILE%).
+#
+#   running = regex on running programs' full paths (C:\…\app.exe) that means the app is open
+#   verdict = move (copy + junction; quit the app first) | app (use the app's own setting) | keep | unsupported
+#   steps   = how to move it with the app's own storage-location setting, shown before the link move
+#
+# Within a recipe and across recipes the first match wins, so list inner folders before outer ones.
+
+[[recipe]]
+id = "claude"
+app = "Claude"
+running = '(?i)\\Claude\\|\\claude\.exe$'
+[[recipe.folder]]
+path = "AppData/Roaming/Claude"
+verdict = "keep"
+note = "Claude's settings and sign-in."
+
+[[recipe]]
+id = "claude-code"
+app = "Claude Code (CLI)"
+[[recipe.folder]]
+path = ".claude"
+verdict = "keep"
+note = "Claude Code reads this at every start; it would not start without the drive."
+
+[[recipe]]
+id = "docker"
+app = "Docker"
+running = '(?i)\\Docker Desktop\.exe$|\\com\.docker\.|\\vmmem'
+[[recipe.folder]]
+path = "AppData/Local/Docker"
+verdict = "app"
+note = "Use Docker → Settings → Resources → Advanced → Disk image location. A junction would corrupt Docker's disk if the drive is unplugged while it runs."
+steps = [
+  'Open Docker Desktop.',
+  'Go to Settings, then Resources, then Advanced.',
+  'Set Disk image location to a folder on <drive> and press Apply.',
+  'Docker moves the image itself and keeps working.',
+]
+
+[[recipe]]
+id = "chrome"
+app = "Google Chrome"
+running = '(?i)\\chrome\.exe$'
+[[recipe.folder]]
+path = "AppData/Local/Google"
+verdict = "keep"
+note = "Chrome profiles and Google's background updater are always in use."
+
+[[recipe]]
+id = "vscode"
+app = "Visual Studio Code"
+running = '(?i)\\Code\.exe$'
+[[recipe.folder]]
+path = ".vscode/extensions"
+verdict = "move"
+note = "VS Code's extensions. Quit VS Code first; it needs the drive connected to load them."
+[[recipe.folder]]
+path = "AppData/Roaming/Code"
+verdict = "keep"
+note = "VS Code's settings and open windows."
+
+[[recipe]]
+id = "gradle"
+app = "Android builds (Gradle)"
+running = '(?i)\\java(w)?\.exe$'
+[[recipe.folder]]
+path = ".gradle"
+verdict = "move"
+note = "Gradle's caches and wrappers. Stop its daemons first (gradle --stop); builds need the drive connected."
+steps = [
+  'Stop Gradle with gradle --stop.',
+  'In Settings → System → About → Advanced system settings → Environment Variables, add GRADLE_USER_HOME = <drive>\gradle.',
+  'In Android Studio, set Settings → Build, Execution, Deployment → Build Tools → Gradle → Gradle user home to the same folder.',
+  'Builds download what they need there. Move the caches folder from %USERPROFILE%\.gradle there first to skip that.',
+]
+
+[[recipe]]
+id = "android"
+app = "Android emulator"
+running = '(?i)\\qemu-system|\\emulator\.exe$'
+[[recipe.folder]]
+path = ".android"
+[[recipe.folder]]
+path = "AppData/Local/Android/Sdk"
+app = "Android SDK"
+
+[[recipe]]
+id = "nvm"
+app = "Node.js (nvm)"
+[[recipe.folder]]
+path = "AppData/Roaming/nvm"
+
+[[recipe]]
+id = "npm"
+app = "npm"
+running = '(?i)\\node\.exe$'
+[[recipe.folder]]
+path = "AppData/Local/npm-cache"
+verdict = "move"
+note = "npm's download cache. Installs need the drive connected."
+
+[[recipe]]
+id = "pnpm"
+app = "pnpm"
+running = '(?i)\\pnpm\.exe$|\\node\.exe$'
+[[recipe.folder]]
+path = "AppData/Local/pnpm/store"
+verdict = "app"
+note = "Set pnpm's store-dir on the drive that holds your projects: pnpm hard-links from its store, and a store on another drive turns every project into a full copy."
+[[recipe.folder]]
+path = "AppData/Local/pnpm-cache"
+verdict = "move"
+note = "pnpm's metadata cache. Installs need the drive connected."
+
+[[recipe]]
+id = "pip"
+app = "Python (pip)"
+running = '(?i)\\python(w)?3?\.exe$|\\pip3?\.exe$'
+[[recipe.folder]]
+path = "AppData/Local/pip/cache"
+verdict = "move"
+note = "pip's download cache. Installs need the drive connected."
+
+[[recipe]]
+id = "nuget"
+app = ".NET (NuGet)"
+running = '(?i)\\dotnet\.exe$|\\devenv\.exe$|\\MSBuild\.exe$'
+[[recipe.folder]]
+path = ".nuget/packages"
+verdict = "move"
+note = "NuGet's package cache. Quit Visual Studio first; builds need the drive connected."
+
+[[recipe]]
+id = "rust"
+app = "Rust"
+running = '(?i)\\(rustc|cargo|rust-analyzer)\.exe$'
+[[recipe.folder]]
+path = ".cargo/registry"
+verdict = "move"
+note = "Downloaded crates. Builds need the drive connected."
+[[recipe.folder]]
+path = ".cargo/git"
+verdict = "move"
+note = "Crates from git. Builds need the drive connected."
+[[recipe.folder]]
+path = ".rustup"
+verdict = "move"
+note = "Rust toolchains. Rust needs the drive connected to build."
+[[recipe.folder]]
+path = ".cargo"
+verdict = "move"
+note = "Cargo's programs and caches. Rust needs the drive connected."
+
+[[recipe]]
+id = "ollama"
+app = "Ollama"
+running = '(?i)\\ollama( app)?\.exe$|\\ollama_llama_server\.exe$'
+[[recipe.folder]]
+path = ".ollama/models"
+verdict = "move"
+note = "Downloaded models. Quit Ollama from the tray first; it needs the drive connected to run them."
+steps = [
+  'Quit Ollama from its tray icon.',
+  'In Settings → System → About → Advanced system settings → Environment Variables, add OLLAMA_MODELS = <drive>\ollama\models.',
+  'Move the folders inside %USERPROFILE%\.ollama\models there, then start Ollama again.',
+]
+
+[[recipe]]
+id = "lm-studio"
+app = "LM Studio"
+running = '(?i)\\LM Studio\.exe$|\\lms\.exe$'
+[[recipe.folder]]
+path = ".lmstudio/models"
+verdict = "move"
+note = "Downloaded models. Quit LM Studio first."
+[[recipe.folder]]
+path = ".cache/lm-studio/models"
+verdict = "move"
+note = "Downloaded models (older LM Studio). Quit LM Studio first."
+
+[[recipe]]
+id = "huggingface"
+app = "Hugging Face models"
+[[recipe.folder]]
+path = ".cache/huggingface"
+verdict = "move"
+note = "Models and datasets downloaded by Python tools. They need the drive connected to load them."
+
+[[recipe]]
+id = "apple-backups"
+app = "iPhone and iPad backups"
+running = '(?i)\\iTunes\.exe$|\\AppleDevices\.exe$|\\AppleMobileDeviceProcess\.exe$'
+[[recipe.folder]]
+path = "Apple/MobileSync/Backup"
+verdict = "move"
+note = "Backups made by Apple Devices or iTunes. Quit it first; the next backup needs the drive connected."
+[[recipe.folder]]
+path = "AppData/Roaming/Apple Computer/MobileSync/Backup"
+verdict = "move"
+note = "Backups made by iTunes. Quit it first; the next backup needs the drive connected."

@@ -4,17 +4,38 @@
 //! address and provider at ipinfo.io.
 
 use serde_json::{json, Value};
+#[cfg(not(windows))]
 use std::process::Command;
 
+/// curl ships with macOS and with Windows 10 and 11 (`C:\Windows\System32\curl.exe`).
+#[cfg(not(windows))]
+const CURL: &str = "/usr/bin/curl";
+#[cfg(windows)]
+const CURL: &str = "curl.exe";
+/// Where curl throws downloaded bytes away.
+const DISCARD: &str = if cfg!(windows) { "NUL" } else { "/dev/null" };
+
 fn run(cmd: &str, args: &[&str]) -> String {
-    Command::new(cmd).args(args).output().map(|o| String::from_utf8_lossy(&o.stdout).into_owned()).unwrap_or_default()
+    #[cfg(windows)]
+    let mut c = crate::win::cmd(cmd);
+    #[cfg(not(windows))]
+    let mut c = Command::new(cmd);
+    c.args(args).output().map(|o| String::from_utf8_lossy(&o.stdout).into_owned()).unwrap_or_default()
 }
 
+#[cfg_attr(windows, allow(dead_code))]
 fn field<'a>(text: &'a str, key: &str) -> Option<&'a str> {
     text.lines().find_map(|l| l.trim().strip_prefix(key).map(str::trim))
 }
 
 /// The connection traffic goes out through: its kind ("Wi-Fi", "Ethernet"), local address and router.
+#[cfg(windows)]
+#[tauri::command(async)]
+pub fn net_info() -> Value {
+    crate::win::net::info()
+}
+
+#[cfg(not(windows))]
 #[tauri::command(async)]
 pub fn net_info() -> Value {
     let route = run("/sbin/route", &["-n", "get", "default"]);
@@ -47,7 +68,7 @@ pub fn speed_servers(query: Option<String>) -> Value {
             .collect();
         url.push_str(&format!("&search={enc}"));
     }
-    let list: Value = serde_json::from_str(&run("/usr/bin/curl", &["-s", "-m", "10", &url])).unwrap_or(Value::Null);
+    let list: Value = serde_json::from_str(&run(CURL, &["-s", "-m", "10", &url])).unwrap_or(Value::Null);
     let rows: Vec<Value> = list
         .as_array()
         .into_iter()
@@ -69,8 +90,8 @@ pub fn speed_servers(query: Option<String>) -> Value {
 /// One measured transfer: bytes per second, or None if it failed.
 fn transfer(args: &[&str]) -> Option<f64> {
     let out = run(
-        "/usr/bin/curl",
-        &[&["-s", "-o", "/dev/null", "-m", "12", "-w", "%{http_code} %{speed_download} %{speed_upload}"][..], args]
+        CURL,
+        &[&["-s", "-o", DISCARD, "-m", "12", "-w", "%{http_code} %{speed_download} %{speed_upload}"][..], args]
             .concat(),
     );
     let v: Vec<&str> = out.split_whitespace().collect();
@@ -83,6 +104,33 @@ fn transfer(args: &[&str]) -> Option<f64> {
     (ok && speed > 0.0).then_some(speed)
 }
 
+#[cfg(windows)]
+fn upload(url: &str, bytes: usize) -> Option<f64> {
+    // A file of zeros to send, since there is no shell pipe from /dev/zero.
+    let f = std::env::temp_dir().join(format!("winstash-upload-{}", std::process::id()));
+    std::fs::write(&f, vec![0u8; bytes]).ok()?;
+    let out = run(
+        CURL,
+        &[
+            "-s",
+            "-o",
+            DISCARD,
+            "-m",
+            "12",
+            "-w",
+            "%{http_code} %{speed_upload}",
+            "--data-binary",
+            &format!("@{}", f.display()),
+            url,
+        ],
+    );
+    let _ = std::fs::remove_file(&f);
+    let v: Vec<&str> = out.split_whitespace().collect();
+    let speed = v.get(1).and_then(|u| u.parse::<f64>().ok()).unwrap_or(0.0);
+    (v.first().is_some_and(|c| c.starts_with('2')) && speed > 0.0).then_some(speed)
+}
+
+#[cfg(not(windows))]
 fn upload(url: &str, bytes: usize) -> Option<f64> {
     let cmd = format!("head -c {bytes} /dev/zero | /usr/bin/curl -s -o /dev/null -m 12 -w '%{{http_code}} %{{speed_upload}}' --data-binary @- '{url}'");
     let out = run("/bin/sh", &["-c", &cmd]);
@@ -126,19 +174,8 @@ pub fn speed_test(app: tauri::AppHandle, server: Option<String>, mode: Option<St
     let mut rtt = vec![];
     for i in 0..8 {
         let t = run(
-            "/usr/bin/curl",
-            &[
-                "-s",
-                "-o",
-                "/dev/null",
-                "-m",
-                "5",
-                "-r",
-                "0-0",
-                "-w",
-                "%{time_pretransfer} %{time_starttransfer}",
-                &probe,
-            ],
+            CURL,
+            &["-s", "-o", DISCARD, "-m", "5", "-r", "0-0", "-w", "%{time_pretransfer} %{time_starttransfer}", &probe],
         );
         let v: Vec<f64> = t.split_whitespace().filter_map(|x| x.parse().ok()).collect();
         if v.len() == 2 && v[1] > 0.0 {
@@ -189,8 +226,8 @@ pub fn speed_test(app: tauri::AppHandle, server: Option<String>, mode: Option<St
         .flatten();
     emit("done", down.or(up).unwrap_or(0.0), Some(ping), 1.0);
 
-    let who: Value = serde_json::from_str(&run("/usr/bin/curl", &["-s", "-m", "8", "https://ipinfo.io/json"]))
-        .unwrap_or(Value::Null);
+    let who: Value =
+        serde_json::from_str(&run(CURL, &["-s", "-m", "8", "https://ipinfo.io/json"])).unwrap_or(Value::Null);
     let s = |k: &str| who[k].as_str().unwrap_or("").to_string();
     let isp = s("org").split_once(' ').map_or(s("org"), |(_, rest)| rest.to_string());
     let server_name = match (&ookla, &file) {

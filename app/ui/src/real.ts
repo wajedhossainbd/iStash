@@ -2,6 +2,7 @@
 // Same `Api` as the mock, so screens don't know the difference.
 // shortcut: polls the shell (drives 5 s, memory 2 s, jobs 1 s); becomes pushes from the agent socket later.
 import { ApiError, toDrives, toForecast, toMemApps } from './api.ts';
+import { WIN } from './ui.ts';
 import type { Api, CleanItem, Drive, DriveIo, NetInfo, SpeedLive, SpeedServer, SpeedTest, Folder, Job, Plan, Reading, Settings, State, Verdict, Volume } from './api.ts';
 
 type Invoke = <T>(cmd: string, args?: Record<string, unknown>) => Promise<T>;
@@ -272,7 +273,7 @@ export function createReal(invoke: Invoke): Api {
       save(); emit();
     },
     async requestAll() {
-      for (const p of ['volumes', 'notify', 'camera', 'finder', 'fans'] as const) if (!s.permissions[p]) await this.requestPermission(p);
+      for (const p of ['volumes', 'notify', 'camera', 'finder', ...(WIN ? [] : ['fans'] as const)] as const) if (!s.permissions[p]) await this.requestPermission(p);
     },
     async startHelper() { /* the engine runs inside the app in this build */ },
     cleanScan, clean, checkUpdate,

@@ -1,7 +1,7 @@
 // Run with `npm test` (node's own runner, no extra dependencies).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { gb, list, ago } from './ui.ts';
+import { gb, list, ago, forWindows } from './ui.ts';
 import { toFolder } from './real.ts';
 import { createMock, toDrives, toForecast, type Reading, type Volume } from './api.ts';
 
@@ -67,4 +67,9 @@ test('an app’s own setting comes with steps; the link move stays available', a
   assert.deepEqual(toFolder({ ...base, verdict: 'move', how: ['a', 'b'] }).how, ['a', 'b']);
   assert.equal(toFolder({ ...base, verdict: 'move', how: [] }).how, undefined);
   assert.deepEqual(toFolder({ ...base, verdict: 'setting' }).how, ['n']);
+});
+
+test('WinStash wording swaps Mac words but not code', () => {
+  assert.equal(forWindows('<b data-action="open-main">Open iStash</b> on this Mac, Show in Finder'),
+    '<b data-action="open-main">Open WinStash</b> on this PC, Show in File Explorer');
 });

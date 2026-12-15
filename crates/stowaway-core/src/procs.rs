@@ -15,14 +15,33 @@ pub struct Proc {
     pub cmd: String,
 }
 
+#[cfg(windows)]
+pub(crate) mod win;
+/// Windows: visible top-level windows by process id, and asking one process's windows to close.
+#[cfg(windows)]
+pub use win::{app_windows as win_windows, close_windows as win_close};
+
 static BUNDLE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"/([^/]+)\.app/").unwrap());
 
+#[cfg_attr(windows, allow(dead_code))]
 pub(crate) fn run(cmd: &str, args: &[&str]) -> String {
     Command::new(cmd).args(args).output().map(|o| String::from_utf8_lossy(&o.stdout).into_owned()).unwrap_or_default()
 }
 
-/// Every running process except Stowaway itself.
+/// Every running process except Stowaway itself. On Windows `cmd` is the program's full path (reading other
+/// programs' command lines needs their memory).
+#[allow(clippy::needless_return)] // one branch per system
 pub fn process_table() -> Vec<Proc> {
+    #[cfg(windows)]
+    {
+        let own = std::env::current_exe().ok().map(|p| p.to_string_lossy().to_lowercase());
+        return win::processes(false)
+            .into_iter()
+            .filter(|p| p.pid != std::process::id() && own.as_deref() != Some(&p.path.to_lowercase()))
+            .map(|p| Proc { pid: p.pid as i32, cmd: p.path })
+            .collect();
+    }
+    #[cfg(not(windows))]
     parse_ps(&run("ps", &["-axww", "-o", "pid=,command="]), std::process::id() as i32)
 }
 
@@ -39,7 +58,19 @@ pub fn parse_ps(text: &str, self_pid: i32) -> Vec<Proc> {
 
 /// Names of the GUI apps open right now, from LaunchServices (needs no permission, launches nothing).
 /// Background-only processes are not apps: they cannot be asked to quit and hold no unsaved work.
+/// Windows: programs with a window on screen, by the same name [`app_of`] gives them.
+#[allow(clippy::needless_return)] // one branch per system
 pub fn open_apps() -> HashSet<String> {
+    #[cfg(windows)]
+    {
+        let shown = win::windowed();
+        return process_table()
+            .into_iter()
+            .filter(|p| shown.contains(&(p.pid as u32)))
+            .map(|p| app_of(&p.cmd))
+            .collect();
+    }
+    #[cfg(not(windows))]
     parse_lsappinfo(&run("lsappinfo", &["list"]))
 }
 
@@ -70,6 +101,10 @@ fn bundles(cmd: &str) -> Vec<&str> {
 pub fn app_of(command: &str) -> String {
     let name = match bundles(command).first() {
         Some(b) => b.to_string(),
+        None if cfg!(windows) => {
+            let file = command.rsplit(['/', '\\']).next().unwrap_or(command);
+            file.strip_suffix(".exe").or_else(|| file.strip_suffix(".EXE")).unwrap_or(file).to_string()
+        }
         None => command.rsplit('/').next().unwrap_or(command).to_string(),
     };
     PROCESS_NAMES.iter().find(|(k, _)| *k == name).map(|(_, v)| v.to_string()).unwrap_or(name)
@@ -78,6 +113,11 @@ pub fn app_of(command: &str) -> String {
 /// (name, is_app) for a process: its app if that app is open, else the program itself
 /// (python that merely lives inside Xcode.app is "Python", not "Xcode").
 pub fn app_or_program(cmd: &str, apps: &HashSet<String>) -> (String, bool) {
+    if cfg!(windows) {
+        let name = app_of(cmd); // cmd is the program's path, spaces and all
+        let open = apps.contains(&name);
+        return (name, open);
+    }
     let b = bundles(cmd);
     if let Some(first) = b.first() {
         if apps.contains(*first) {
@@ -89,8 +129,18 @@ pub fn app_or_program(cmd: &str, apps: &HashSet<String>) -> (String, bool) {
 }
 
 fn mentions(path: &Path) -> [String; 2] {
-    let real = path.canonicalize().unwrap_or_else(|_| path.to_path_buf());
-    [format!("{}/", path.display()), format!("{}/", real.display())]
+    let real = path.canonicalize().map(|r| crate::fsx::read_link_text(&r)).unwrap_or_else(|_| path.to_path_buf());
+    let sep = std::path::MAIN_SEPARATOR;
+    [fold(&format!("{}{sep}", path.display())), fold(&format!("{}{sep}", real.display()))]
+}
+
+/// Windows paths ignore case; compare them lowercased.
+fn fold(s: &str) -> String {
+    if cfg!(windows) {
+        s.to_lowercase()
+    } else {
+        s.to_string()
+    }
 }
 
 /// Running processes using a folder: any process whose command line mentions the folder, or its known
@@ -102,7 +152,7 @@ pub fn users_of<'a>(cat: &Catalog, path: &Path, table: &'a [Proc], apps: &HashSe
     table
         .iter()
         .filter(|p| {
-            if m.iter().any(|s| p.cmd.contains(s.as_str())) {
+            if m.iter().any(|s| fold(&p.cmd).contains(s.as_str())) {
                 return true;
             }
             match &app_rx {
@@ -120,7 +170,7 @@ pub fn user_names(cat: &Catalog, path: &Path, users: &[&Proc], apps: &HashSet<St
         .iter()
         .map(|p| {
             let (name, is_app) = app_or_program(&p.cmd, apps);
-            if !is_app && m.iter().any(|s| p.cmd.contains(s.as_str())) {
+            if !is_app && m.iter().any(|s| fold(&p.cmd).contains(s.as_str())) {
                 // A program running from or launching the folder: name it after the folder.
                 return cat.owner(&cat.rel_of(path)).0;
             }
@@ -138,6 +188,7 @@ pub fn in_use(cat: &Catalog, path: &Path) -> Vec<String> {
     user_names(cat, path, &users_of(cat, path, &table, &apps), &apps)
 }
 
+#[cfg_attr(windows, allow(dead_code))]
 fn applescript_string(s: &str) -> String {
     format!("\"{}\"", s.replace('\\', "\\\\").replace('"', "\\\""))
 }
@@ -146,16 +197,28 @@ fn applescript_string(s: &str) -> String {
 /// other programs get SIGTERM. Fails naming whatever is still running after 15 s.
 pub fn quit_users(cat: &Catalog, path: &Path) -> Result<()> {
     let (table, apps) = (process_table(), open_apps());
-    let mut asked = HashSet::new();
+    let mut asked: HashSet<String> = HashSet::new();
+    // Windows: an app's windows are asked to close, as their close button does; programs without a window
+    // are left running (Windows can only end them forcefully, which could lose their work).
+    #[cfg(windows)]
+    let windows = win::app_windows();
     for p in users_of(cat, path, &table, &apps) {
-        let (name, is_app) = app_or_program(&p.cmd, &apps);
-        if is_app {
-            if asked.insert(name.clone()) {
-                run("osascript", &["-e", &format!("quit app {}", applescript_string(&name))]);
+        #[cfg(windows)]
+        {
+            let _ = &mut asked;
+            win::close_windows(p.pid as u32, &windows);
+        }
+        #[cfg(not(windows))]
+        {
+            let (name, is_app) = app_or_program(&p.cmd, &apps);
+            if is_app {
+                if asked.insert(name.clone()) {
+                    run("osascript", &["-e", &format!("quit app {}", applescript_string(&name))]);
+                }
+            } else {
+                // SAFETY: plain syscall; a pid that has exited already just returns ESRCH.
+                unsafe { libc::kill(p.pid, libc::SIGTERM) };
             }
-        } else {
-            // SAFETY: plain syscall; a pid that has exited already just returns ESRCH.
-            unsafe { libc::kill(p.pid, libc::SIGTERM) };
         }
     }
     let deadline = Instant::now() + Duration::from_secs(15);
@@ -174,7 +237,7 @@ pub fn quit_users(cat: &Catalog, path: &Path) -> Result<()> {
     }
 }
 
-#[cfg(test)]
+#[cfg(all(test, not(windows)))]
 mod tests {
     use super::*;
 

@@ -1,3 +1,4 @@
+#![cfg(target_os = "macos")] // drives are disk images made with hdiutil
 //! Move and bring back on temporary APFS disk images. One image plays the home folder, another the drive.
 
 mod common;
