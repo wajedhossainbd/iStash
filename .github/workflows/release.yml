@@ -1,5 +1,6 @@
 # Every push to main builds iStash and publishes it as the latest release: a DMG to download, the signed
-# update package the app installs by itself, and the install script. Pull requests only build and test.
+# update package the app installs by itself, the install script, and the WinStash installer for Windows.
+# Pull requests only build and test, on macOS and Windows.
 name: Release
 
 on:
@@ -101,3 +102,58 @@ jobs:
           else
             gh release create "v$VERSION" out/* --latest --title "iStash $VERSION" --generate-notes
           fi
+
+  # WinStash, the Windows version from the same code. Runs after the Mac job so the release exists, then adds the
+  # Windows installer to it under a fixed name: releases/latest/download/WinStash-setup.exe always works.
+  # shortcut: no Windows update package or code signing yet; WinStash users download new versions themselves.
+  windows:
+    needs: build
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: app/ui/package-lock.json
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: |
+            . -> target
+            app/src-tauri -> target
+
+      - name: Install and test the UI
+        working-directory: app/ui
+        run: |
+          npm ci
+          npm run build
+          npm test
+
+      - name: Test the engine and the shell on Windows
+        run: |
+          cargo test --workspace
+          cd app/src-tauri && cargo test
+
+      - name: Set the version
+        if: github.event_name == 'push'
+        run: |
+          VERSION="0.1.${{ github.run_number }}"
+          echo "VERSION=$VERSION" >> "$GITHUB_ENV"
+          node -e "const f='app/src-tauri/tauri.conf.json',c=require('./'+f);c.version=process.argv[1];require('fs').writeFileSync(f,JSON.stringify(c,null,2)+'\n')" "$VERSION"
+
+      - name: Build the WinStash installer
+        if: github.event_name == 'push'
+        working-directory: app/ui
+        run: npm run app:build
+
+      - name: Add the installer to the release
+        if: github.event_name == 'push'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cp app/src-tauri/target/release/bundle/nsis/WinStash_*_x64-setup.exe WinStash-setup.exe
+          gh release upload "v$VERSION" WinStash-setup.exe --clobber
