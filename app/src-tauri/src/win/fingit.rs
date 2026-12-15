@@ -12,3 +12,16 @@ pub fn fingit_status() -> Value {
 pub fn fingit_action(_action: String) -> Result<(), String> {
     Err("Phone unlock isn’t available on Windows yet.".into())
 }
+
+#[tauri::command(async)]
+pub fn fingit_pair_start(_password: String) -> Result<String, String> {
+    Err("Phone unlock isn’t available on Windows yet.".into())
+}
+
+#[tauri::command(async)]
+pub fn fingit_pair_wait() -> Result<String, String> {
+    Err("Phone unlock isn’t available on Windows yet.".into())
+}
+
+#[tauri::command(async)]
+pub fn fingit_pair_cancel() {}
