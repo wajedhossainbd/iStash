@@ -39,6 +39,16 @@ The owner approved it on 14 Dec 2026 (exception recorded in `AGENTS.md`). The `f
 `fingit-macos-1.1.0.tar.gz` (Fingit 1.1.0 from Fingit PR 1, branch `claude/feat/easy-pairing`) and the 1.1.0 APK
 (debug-signed). Never run Set up / Update / Remove on the owner's Mac in tests. Next: a release-signed APK.
 
+## WinStash Phone unlock (Fingit for Windows), branch `claude/feat/winstash-fingit`
+
+- `app/src-tauri/src/win/fingit.rs`: Set up / Remove download `fingit-windows-<version>.tar.gz` from the `fingit`
+  release, check FINGIT_SHA256 (certutil), and run Fingit's `install-windows.ps1` / `uninstall-windows.ps1` elevated
+  (UAC; declining reads "Cancelled"). Pairing talks to `\\.\pipe\fingit-pair` (Fingit `docs/WINDOWS_ARCHITECTURE.md`);
+  the wait polls with PeekNamedPipe so Cancel can close the pipe.
+- `scripts/fingit-bundle-windows.ps1` builds the bundle on Windows from a Fingit checkout (Fingit PR 2,
+  `claude/feat/windows`) and prints the hash. `fingit-windows-1.1.0.tar.gz` is on the release.
+- UI: the same Phone unlock section and pairing sheet as the Mac, with Windows wording (password not PIN).
+
 ## WinStash (Windows), branch `claude/feat/winstash` (15 Dec 2026)
 
 Same repo, separate app: `tauri.windows.conf.json` names it WinStash (`bd.wajed.winstash`, NSIS per-user installer).
