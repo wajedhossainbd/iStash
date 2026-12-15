@@ -4,7 +4,7 @@
 //! of the public iStash repository, checked against FINGIT_SHA256 before anything runs. Installing needs administrator
 //! rights once (Windows asks); the password, PIN and Windows Hello keep working.
 
-use super::cmd;
+use crate::win::cmd;
 use serde_json::{json, Value};
 use std::fs::File;
 use std::io::{BufRead, BufReader, Read, Write};
