@@ -1,0 +1,61 @@
+# Signs fingitd in a Fingit macOS bundle with the iStash certificate. An ad-hoc signature changes with every build, so
+# macOS treated each new fingitd as a new app and dropped its Accessibility permission (the phone unlocked, but the
+# lock screen then needed a key press). With a fixed certificate the permission survives updates.
+#
+# Run by hand after uploading fingit-macos-<version>-unsigned.tar.gz (from scripts/fingit-bundle.sh) to the "fingit"
+# release. It uploads fingit-macos-<version>.tar.gz and shows its SHA-256 in the run summary, for TARBALL and
+# FINGIT_SHA256 in app/src-tauri/src/fingit.rs.
+name: Sign Fingit for macOS
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Fingit version, e.g. 1.1.1
+        required: true
+
+permissions:
+  contents: write
+
+jobs:
+  sign:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      # Same keychain setup as release.yml.
+      - name: Set up the signing certificate
+        env:
+          APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
+          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+        run: |
+          KC="$RUNNER_TEMP/istash.keychain-db"
+          echo "$APPLE_CERTIFICATE" | base64 --decode > "$RUNNER_TEMP/istash.p12"
+          security create-keychain -p ci "$KC"
+          security set-keychain-settings -lut 21600 "$KC"
+          security unlock-keychain -p ci "$KC"
+          security import "$RUNNER_TEMP/istash.p12" -k "$KC" -P "$APPLE_CERTIFICATE_PASSWORD" -T /usr/bin/codesign
+          security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k ci "$KC" > /dev/null
+          security list-keychains -d user -s "$KC" $(security list-keychains -d user | tr -d '"')
+          rm "$RUNNER_TEMP/istash.p12"
+          sudo security add-trusted-cert -d -r trustRoot -p codeSign -k /Library/Keychains/System.keychain app/src-tauri/signing/istash.crt
+          security find-identity -v -p codesigning "$KC" | grep -q '"iStash Self Signed"'
+
+      - name: Sign fingitd and upload the bundle
+        env:
+          GH_TOKEN: ${{ github.token }}
+          V: ${{ inputs.version }}
+        run: |
+          [[ "$V" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "Version must look like 1.1.1"; exit 1; }
+          OUT="fingit-macos-$V.tar.gz"
+          gh release download fingit -p "fingit-macos-$V-unsigned.tar.gz" -D in
+          mkdir s
+          tar -xzf "in/fingit-macos-$V-unsigned.tar.gz" -C s
+          D=s/macos/.build/release/fingitd
+          codesign --force --sign "iStash Self Signed" "$D"
+          codesign --verify --strict "$D"
+          codesign -d -r- "$D" 2>&1 | grep -q 'certificate root = H' || { echo "fingitd's requirement isn't tied to the certificate"; exit 1; }
+          COPYFILE_DISABLE=1 tar -czf "$OUT" -C s scripts macos
+          # No --clobber: each version gets a new name, and a published bundle never changes under its pinned hash.
+          gh release upload fingit "$OUT"
+          echo "$OUT  sha256 $(shasum -a 256 "$OUT" | cut -d' ' -f1)" | tee -a "$GITHUB_STEP_SUMMARY"
