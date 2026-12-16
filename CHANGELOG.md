@@ -5,6 +5,10 @@ updates installed copies through the app itself.
 
 ## Unreleased
 
+### Changed
+- **Add-ons are part of iStash now.** Adding one gives it its own page in the sidebar, and it is kept inside iStash's
+  data instead of in Applications. View and Switch that were already added move there by themselves.
+
 ### Added
 - **View: share this computer's screen from iStash.** Start sharing on the Add-ons page; it shows the link to open on
   another device, the pairing code, and Accept/Decline when a device asks to pair.

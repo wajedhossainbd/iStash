@@ -72,6 +72,8 @@ fn bundle(a: &Addon) -> (&'static str, &'static str) {
 /// Every add-on with whether a bundle exists for this system, and whether it is installed and running.
 #[tauri::command(async)]
 pub fn addons_status() -> Value {
+    static SETTLED: std::sync::Once = std::sync::Once::new();
+    SETTLED.call_once(settle);
     Value::Array(
         ADDONS
             .iter()
@@ -114,14 +116,43 @@ pub fn addon_action(id: String, action: String) -> Result<(), String> {
     }
 }
 
-/// Each add-on gets its own folder: ~/Applications/iStash Add-ons/<id> on a Mac, %LOCALAPPDATA%\iStash\addons\<id>.
-fn home(id: &str) -> PathBuf {
-    let base = if cfg!(windows) {
+/// Add-ons live inside iStash's own data, not among the user's apps: they are parts of iStash, not separate apps.
+/// ~/Library/Application Support/iStash/addons/<id> on a Mac, %LOCALAPPDATA%\iStash\addons\<id> on Windows.
+fn base() -> PathBuf {
+    if cfg!(windows) {
         PathBuf::from(std::env::var_os("LOCALAPPDATA").unwrap_or_default()).join("iStash").join("addons")
     } else {
-        PathBuf::from(std::env::var_os("HOME").unwrap_or_default()).join("Applications").join("iStash Add-ons")
-    };
-    base.join(id)
+        PathBuf::from(std::env::var_os("HOME").unwrap_or_default()).join("Library/Application Support/iStash/addons")
+    }
+}
+
+fn home(id: &str) -> PathBuf {
+    base().join(id)
+}
+
+/// Moves add-ons from where iStash 0.1.57-0.1.64 put them (~/Applications/iStash Add-ons) into iStash's data, and
+/// keeps Spotlight and Launchpad from listing their bundles as apps of their own.
+fn settle() {
+    let b = base();
+    let _ = std::fs::create_dir_all(&b);
+    if cfg!(windows) {
+        return;
+    }
+    let _ = std::fs::write(b.join(".metadata_never_index"), "");
+    move_old(&PathBuf::from(std::env::var_os("HOME").unwrap_or_default()).join("Applications/iStash Add-ons"), &b);
+}
+
+fn move_old(old: &Path, base: &Path) {
+    for a in ADDONS {
+        let (from, to) = (old.join(a.id), base.join(a.id));
+        if from.is_dir() && !to.exists() {
+            if let Some(app) = find_app(&from, 2) {
+                quit(&app);
+            }
+            let _ = std::fs::rename(&from, &to);
+        }
+    }
+    let _ = std::fs::remove_dir(old); // only if now empty
 }
 
 /// The app inside the add-on's folder: a `.app` bundle on a Mac, the first `.exe` on Windows.
@@ -363,6 +394,19 @@ mod tests {
         assert_eq!(parse_sha(&out).as_deref(), Some(h));
         assert_eq!(parse_sha("deadbeef  /tmp/x\n"), None);
         assert_eq!(parse_sha(""), None);
+    }
+
+    #[test]
+    fn moves_old_installs_into_istash() {
+        let d = std::env::temp_dir().join(format!("istash-addon-move-{}", std::process::id()));
+        let (old, new) = (d.join("old"), d.join("new"));
+        std::fs::create_dir_all(old.join("iview/iView.app")).unwrap();
+        std::fs::create_dir_all(old.join("iswitch/iSwitch.app")).unwrap();
+        std::fs::create_dir_all(new.join("iswitch/iSwitch.app")).unwrap(); // already there: left alone
+        move_old(&old, &new);
+        assert!(new.join("iview/iView.app").is_dir() && !old.join("iview").exists());
+        assert!(old.join("iswitch").exists(), "an add-on already in its new place keeps the old copy");
+        let _ = std::fs::remove_dir_all(&d);
     }
 
     #[test]

@@ -290,6 +290,7 @@ document.addEventListener('keydown', (e) => {
 function route() {
   const [r, sub] = location.hash.replace('#/', '').split('/') as [Route, string?];
   ui.drive = r === 'drives' && sub ? decodeURIComponent(sub) : null;
+  ui.addon = r === 'addons' && sub ? decodeURIComponent(sub) : null;
   if (r === 'clean') api.cleanScan().catch(() => {});
   ui.route = isPopover ? 'popover' : isWidget ? 'widget' : s && !s.settings.onboarded ? 'onboarding' : ROUTES.includes(r) && r !== 'popover' && r !== 'onboarding' ? r : 'overview';
   ui.dialog = null;

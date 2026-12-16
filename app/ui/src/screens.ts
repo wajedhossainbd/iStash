@@ -4,7 +4,7 @@ import { WIN, esc, gb, tb, day, clock, ago, list, icon, appIcon, button, pill, s
 
 export type Route = 'overview' | 'offload' | 'drives' | 'memory' | 'internet' | 'clean' | 'addons' | 'settings' | 'onboarding' | 'popover' | 'widget';
 export type Dialog = { type: 'move' | 'back' | 'check' | 'how' | 'why' | 'apfs' | 'eject' | 'quit-app' | 'clean' | 'trash' | 'desktop' | 'fingit-install' | 'fingit-remove' | 'fingit-pair' | 'addon-remove'; id?: string; drive?: string; plan?: Plan; check?: Check; justRecorded?: boolean };
-export interface Ui { route: Route; dialog: Dialog | null; offloadTab: 'suggested' | 'stowed' | 'all'; onboardStep: number; onboardDrive: string | null; busy: boolean; drive: string | null; serverOpen?: boolean; serverQuery?: string; serverIndex?: number; searching?: boolean; fanManual?: boolean; fanRpm?: number; fanBusy?: boolean; temps?: boolean; pair?: { step: 'password' | 'qr' | 'done'; qr?: string; phone?: string; error?: string; busy?: boolean } }
+export interface Ui { route: Route; dialog: Dialog | null; offloadTab: 'suggested' | 'stowed' | 'all'; onboardStep: number; onboardDrive: string | null; busy: boolean; drive: string | null; addon?: string | null; serverOpen?: boolean; serverQuery?: string; serverIndex?: number; searching?: boolean; fanManual?: boolean; fanRpm?: number; fanBusy?: boolean; temps?: boolean; pair?: { step: 'password' | 'qr' | 'done'; qr?: string; phone?: string; error?: string; busy?: boolean } }
 /** s is null while the first state is loading; down when the helper can't be reached. */
 export interface View { s: State | null; m: Metrics | null; ui: Ui; down: boolean; icon: (path?: string) => string | null }
 type V = View & { s: State };
@@ -46,7 +46,7 @@ export function sidebar(v: View) {
     ['addons', 'Add-ons', '', ''],
   ];
   const item = ([r, label, extra, spoken]: [Route, string, string, string]) =>
-    { const on = ui.route === r && !(r === 'drives' && ui.drive); return `<a class="nav-item ${on ? 'is-active' : ''}" href="#/${r}" aria-label="${label}${spoken}" ${on ? 'aria-current="page"' : ''}>${icon(r)}${label}${extra}</a>`; };
+    { const on = ui.route === r && !(r === 'drives' && ui.drive) && !(r === 'addons' && ui.addon); return `<a class="nav-item ${on ? 'is-active' : ''}" href="#/${r}" aria-label="${label}${spoken}" ${on ? 'aria-current="page"' : ''}>${icon(r)}${label}${extra}</a>`; };
   const cpu = m?.cpu.at(-1) ?? 0;
   const foot = s && m ? `<div class="sidebar-foot" aria-label="This Mac now">
       <div class="mini"><span>CPU</span>${capacity([{ value: cpu, color: 'var(--text-secondary)', label: `CPU ${cpu}%` }], 100)}<span class="num">${cpu}%</span></div>
@@ -57,8 +57,19 @@ export function sidebar(v: View) {
     <nav aria-label="Sections">${nav.map(item).join('')}
       ${s && usable(s).length ? `<div class="nav-group" id="nav-drives">Drives</div><div role="group" aria-labelledby="nav-drives">
       ${usable(s).map((d) => { const on = ui.route === 'drives' && ui.drive === d.id, n = stowedOn(s, d.id).length; return `<a class="nav-item nav-drive ${on ? 'is-active' : ''} ${d.connected ? '' : 'is-missing'}" href="#/drives/${encodeURIComponent(d.id)}" ${on ? 'aria-current="page"' : ''} aria-label="${esc(d.name)}, ${d.connected ? `${gb(d.free)} free` : 'missing'}, ${n} folder${n === 1 ? '' : 's'}">${icon('drives')}<span class="name">${esc(d.name)}</span>${d.connected ? `<span class="badge">${gb(d.free)}</span>` : '<span class="badge is-danger">missing</span>'}</a>`; }).join('')}</div>` : ''}
+      ${addonNav(v)}
       <div class="nav-group"></div>${item(['settings', 'Settings', s?.update.available ? '<span class="badge" style="color:var(--accent-text)">Update</span>' : '', s?.update.available ? ', update available' : ''])}
     </nav>${foot}</aside>`;
+}
+
+/** Each added add-on is a part of iStash with its own page, listed under Add-ons in the sidebar. */
+function addonNav({ s, ui }: View) {
+  const added = (s?.addons ?? []).filter((a) => a.installed);
+  if (!added.length) return '';
+  return `<div class="nav-group" id="nav-addons">Add-ons</div><div role="group" aria-labelledby="nav-addons">${added.map((a) => {
+    const on = ui.route === 'addons' && ui.addon === a.id, live = a.share?.on;
+    return `<a class="nav-item nav-drive ${on ? 'is-active' : ''}" href="#/addons/${encodeURIComponent(a.id)}" ${on ? 'aria-current="page"' : ''} aria-label="${esc(a.name)}${live ? ', sharing' : ''}">${icon('addons')}<span class="name">${esc(a.name)}</span>${live ? '<span class="badge" style="color:var(--accent-text)">Sharing</span>' : ''}</a>`;
+  }).join('')}</div>`;
 }
 
 // ---------- Overview ----------
@@ -549,8 +560,10 @@ export function settings(v: View) {
 }
 
 // ---------- Add-ons ----------
-// The i* family apps, each its own app that iStash installs and opens; phone unlock (Fingit) comes first.
+// Add-ons become parts of iStash: added here, each then has its own page in the sidebar. Phone unlock (Fingit) first.
 export function addons(v: View) {
+  const page = v.s?.addons?.find((a) => a.id === v.ui.addon && a.installed);
+  if (page) return addonPage(v, page);
   const h = header('Add-ons', '');
   if (v.down) return h + `<div class="page-body">${helperDown()}</div>`;
   if (!v.s) return h + `<div class="page-body" aria-busy="true"><span class="skeleton" style="height:200px;max-width:680px"></span></div>`;
@@ -558,16 +571,27 @@ export function addons(v: View) {
   const row = (title: string, note: string, control: string) => `<div class="row"><div>${title}${note ? `<small>${note}</small>` : ''}</div>${control}</div>`;
   const busy = (id: string) => s.addonBusy === id;
   const one = (a: NonNullable<State['addons']>[number]) => {
-    const status = !a.available ? pill('neutral', 'Coming soon') : a.running ? pill('ok', 'Open') : a.installed ? pill('neutral', 'Installed') : pill('neutral', 'Not installed');
+    const status = !a.available ? pill('neutral', 'Coming soon') : a.installed ? pill('ok', 'Added') : pill('neutral', 'Not added');
     const actions = !a.available ? '' : busy(a.id) ? '<span class="secondary">Working…</span>'
-      : a.installed ? `${button('Open', 'addon-open', { kind: 'primary', id: a.id, label: `Open ${a.name}` })} ${button('Update', 'addon-install', { id: a.id, label: `Update ${a.name}` })} ${button('Remove…', 'addon-remove', { id: a.id, label: `Remove ${a.name}` })}`
-      : button('Install', 'addon-install', { kind: 'primary', id: a.id, label: `Install ${a.name}` });
+      : a.installed ? `<a class="btn btn-primary" href="#/addons/${encodeURIComponent(a.id)}">Go to ${esc(a.name)}</a> ${button('Update', 'addon-install', { id: a.id, label: `Update ${a.name}` })} ${button('Remove…', 'addon-remove', { id: a.id, label: `Remove ${a.name}` })}`
+      : button('Add to iStash', 'addon-install', { kind: 'primary', id: a.id, label: `Add ${a.name} to iStash` });
     return `<section><h2>${esc(a.name)}</h2><div class="group">
-      ${row(esc(a.blurb), a.available ? `Its own app, installed for you only. ${a.version ? `Version ${esc(a.version)}.` : ''}` : 'Being built. It shows up here as soon as it is ready.', status)}
+      ${row(esc(a.blurb), a.available ? `Becomes part of iStash, with its own page in the sidebar. ${a.version ? `Version ${esc(a.version)}.` : ''}` : 'Being built. It shows up here as soon as it is ready.', status)}
       ${actions ? row('', '', `<div class="actions">${actions}</div>`) : ''}
-      ${a.installed && a.canShare ? share(a) : ''}
     </div></section>`;
   };
+  return h + `<div class="page-body"><div class="form">
+    ${s.addonError ? `<p class="field-error" role="alert">${esc(s.addonError)}</p>` : ''}
+    ${s.fingit ? phoneUnlock(s.fingit, row) : ''}
+    ${(s.addons ?? []).map(one).join('')}
+    <p class="tertiary" style="font:var(--type-caption)">Add-ons are free. Each one is checked against iStash’s release before it is added.</p>
+  </div></div>`;
+}
+
+/** An added add-on's own page: what it does, right inside iStash. */
+function addonPage(v: View, a: NonNullable<State['addons']>[number]) {
+  const s = v.s!;
+  const row = (title: string, note: string, control: string) => `<div class="row"><div>${title}${note ? `<small>${note}</small>` : ''}</div>${control}</div>`;
   const share = (a: NonNullable<State['addons']>[number]) => {
     const sh = a.share;
     if (!sh?.on) return row(`Share this ${WIN ? 'PC' : 'Mac'}’s screen`, 'Lets your paired devices see this screen, or use it as a monitor.', button('Start sharing', 'addon-share', { id: a.id }));
@@ -576,11 +600,18 @@ export function addons(v: View) {
       + (sh.code ? row(`Pairing code for “${esc(sh.code.name)}”`, 'Type this code on that device.', `<span class="mono" style="font:var(--type-title)">${esc(sh.code.code)}</span>`) : '')
       + (sh.last ? row('', esc(sh.last), '') : '');
   };
-  return h + `<div class="page-body"><div class="form">
+  // shortcut: watching another device and Switch's controls still open their own window; they move into this page
+  // when the View and Switch engines offer headless control (asked for 16 Dec).
+  const window = a.id === 'iview'
+    ? row('Watch another device', 'Shows a computer or phone that shares its screen with View.', button(a.running ? 'Viewer open' : 'Open viewer', 'addon-open', { id: a.id, disabled: a.running }))
+    : row(`${esc(a.name)} controls`, a.blurb, button(a.running ? 'Running' : `Start ${esc(a.name)}`, 'addon-open', { kind: 'primary', id: a.id, disabled: a.running }));
+  return header(a.name, '') + `<div class="page-body"><div class="form">
     ${s.addonError ? `<p class="field-error" role="alert">${esc(s.addonError)}</p>` : ''}
-    ${s.fingit ? phoneUnlock(s.fingit, row) : ''}
-    ${(s.addons ?? []).map(one).join('')}
-    <p class="tertiary" style="font:var(--type-caption)">Add-ons are free. Each one is checked against iStash’s release before it is installed.</p>
+    <section><div class="group">
+      ${a.canShare ? share(a) : ''}
+      ${window}
+    </div></section>
+    <p class="tertiary" style="font:var(--type-caption)">${esc(a.name)} ${a.version ? esc(a.version) : ''} · <a href="#/addons">Add-ons</a></p>
   </div></div>`;
 }
 
