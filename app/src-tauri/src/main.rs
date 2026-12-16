@@ -4,6 +4,7 @@
 // the rest choose per system inside. macOS behaviour is unchanged.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod addons;
 mod away;
 mod engine;
 #[cfg_attr(windows, path = "win/fingit.rs")]
@@ -295,6 +296,8 @@ fn main() {
             quick::permissions_status,
             sensors::sensors,
             sensors::set_fan,
+            addons::addons_status,
+            addons::addon_action,
             fingit::fingit_status,
             fingit::fingit_action,
             fingit::fingit_pair_start,

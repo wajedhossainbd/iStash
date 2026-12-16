@@ -2,8 +2,8 @@
 import type { Drive, Folder, Forecast, Metrics, Plan, State, Check } from './api';
 import { WIN, esc, gb, tb, day, clock, ago, list, icon, appIcon, button, pill, seg, capacity, sparkline, banner, empty, skeletonRows, progress, steps, toggle, forecastChart, dialog } from './ui';
 
-export type Route = 'overview' | 'offload' | 'drives' | 'memory' | 'internet' | 'clean' | 'settings' | 'onboarding' | 'popover' | 'widget';
-export type Dialog = { type: 'move' | 'back' | 'check' | 'how' | 'why' | 'apfs' | 'eject' | 'quit-app' | 'clean' | 'trash' | 'desktop' | 'fingit-install' | 'fingit-remove' | 'fingit-pair'; id?: string; drive?: string; plan?: Plan; check?: Check; justRecorded?: boolean };
+export type Route = 'overview' | 'offload' | 'drives' | 'memory' | 'internet' | 'clean' | 'addons' | 'settings' | 'onboarding' | 'popover' | 'widget';
+export type Dialog = { type: 'move' | 'back' | 'check' | 'how' | 'why' | 'apfs' | 'eject' | 'quit-app' | 'clean' | 'trash' | 'desktop' | 'fingit-install' | 'fingit-remove' | 'fingit-pair' | 'addon-remove'; id?: string; drive?: string; plan?: Plan; check?: Check; justRecorded?: boolean };
 export interface Ui { route: Route; dialog: Dialog | null; offloadTab: 'suggested' | 'stowed' | 'all'; onboardStep: number; onboardDrive: string | null; busy: boolean; drive: string | null; serverOpen?: boolean; serverQuery?: string; serverIndex?: number; searching?: boolean; fanManual?: boolean; fanRpm?: number; fanBusy?: boolean; temps?: boolean; pair?: { step: 'password' | 'qr' | 'done'; qr?: string; phone?: string; error?: string; busy?: boolean } }
 /** s is null while the first state is loading; down when the helper can't be reached. */
 export interface View { s: State | null; m: Metrics | null; ui: Ui; down: boolean; icon: (path?: string) => string | null }
@@ -43,6 +43,7 @@ export function sidebar(v: View) {
     ['memory', 'Memory', '', ''],
     ['internet', 'Internet', '', ''],
     ['clean', 'Clean', '', ''],
+    ['addons', 'Add-ons', '', ''],
   ];
   const item = ([r, label, extra, spoken]: [Route, string, string, string]) =>
     { const on = ui.route === r && !(r === 'drives' && ui.drive); return `<a class="nav-item ${on ? 'is-active' : ''}" href="#/${r}" aria-label="${label}${spoken}" ${on ? 'aria-current="page"' : ''}>${icon(r)}${label}${extra}</a>`; };
@@ -543,8 +544,34 @@ export function settings(v: View) {
       ${row('Warn before I eject a drive that apps still need', 'Names the apps and offers to quit them first.', toggle('ejectGuard', st.ejectGuard, 'Warn before I eject a drive that apps still need'))}
       ${row('Journal', `<span class="mono">${esc(s.journalPath)}</span>`, button('Show in Finder', 'open', { id: 'journal' }))}
     </div></section>
-    ${s.fingit ? phoneUnlock(s.fingit, row) : ''}
     <section><h2>Privacy</h2><div class="group">${row('No account, no analytics', '', '')}</div></section>
+  </div></div>`;
+}
+
+// ---------- Add-ons ----------
+// The i* family apps, each its own app that iStash installs and opens; phone unlock (Fingit) comes first.
+export function addons(v: View) {
+  const h = header('Add-ons', '');
+  if (v.down) return h + `<div class="page-body">${helperDown()}</div>`;
+  if (!v.s) return h + `<div class="page-body" aria-busy="true"><span class="skeleton" style="height:200px;max-width:680px"></span></div>`;
+  const s = v.s;
+  const row = (title: string, note: string, control: string) => `<div class="row"><div>${title}${note ? `<small>${note}</small>` : ''}</div>${control}</div>`;
+  const busy = (id: string) => s.addonBusy === id;
+  const one = (a: NonNullable<State['addons']>[number]) => {
+    const status = !a.available ? pill('neutral', 'Coming soon') : a.running ? pill('ok', 'Open') : a.installed ? pill('neutral', 'Installed') : pill('neutral', 'Not installed');
+    const actions = !a.available ? '' : busy(a.id) ? '<span class="secondary">Working…</span>'
+      : a.installed ? `${button('Open', 'addon-open', { kind: 'primary', id: a.id, label: `Open ${a.name}` })} ${button('Update', 'addon-install', { id: a.id, label: `Update ${a.name}` })} ${button('Remove…', 'addon-remove', { id: a.id, label: `Remove ${a.name}` })}`
+      : button('Install', 'addon-install', { kind: 'primary', id: a.id, label: `Install ${a.name}` });
+    return `<section><h2>${esc(a.name)}</h2><div class="group">
+      ${row(esc(a.blurb), a.available ? `Its own app, installed for you only. ${a.version ? `Version ${esc(a.version)}.` : ''}` : 'Being built. It shows up here as soon as it is ready.', status)}
+      ${actions ? row('', '', `<div class="actions">${actions}</div>`) : ''}
+    </div></section>`;
+  };
+  return h + `<div class="page-body"><div class="form">
+    ${s.addonError ? `<p class="field-error" role="alert">${esc(s.addonError)}</p>` : ''}
+    ${s.fingit ? phoneUnlock(s.fingit, row) : ''}
+    ${(s.addons ?? []).map(one).join('')}
+    <p class="tertiary" style="font:var(--type-caption)">Add-ons are free. Each one is checked against iStash’s release before it is installed.</p>
   </div></div>`;
 }
 
@@ -563,7 +590,7 @@ function phoneUnlock(f: NonNullable<State['fingit']>, row: (title: string, note:
       ${f.canPair ? row('Pair a phone', `Enter your ${PW}, then scan the code with the Fingit app.`, button('Pair…', 'fingit-pair', { kind: 'primary' })) : ''}
       ${!f.canPair ? row('Update phone unlock', 'The new version pairs your phone right here, with no Terminal.', button('Update…', 'fingit-install', { kind: 'primary' }))
         : f.signed === false ? row('Update phone unlock', 'The new version keeps unlocking without a key press after future updates. Allow fingitd in Accessibility once more afterwards.', button('Update…', 'fingit-install'))
-        : ''}
+        : row('Update phone unlock', 'Gets the newest Fingit from iStash’s release. Your paired phones keep working.', button('Update…', 'fingit-install'))}
       ${WIN ? '' : row('Unlock without pressing a key', 'Allow fingitd in Accessibility.', button('Open Accessibility…', 'open', { id: 'accessibility' }))}
       ${row('Remove phone unlock', 'Puts the lock screen back as it was.', button('Remove…', 'fingit-remove'))}`
       : row('Set up', `Installs Fingit’s unlock service. ${ASKS}`, button('Set up…', 'fingit-install', { kind: 'primary' }))}
@@ -827,6 +854,12 @@ export function dialogFor(v: View) {
         body: `<p>Enter the password you use to log in to this Mac${WIN ? ' (your password, not your PIN; with a Microsoft account, its password)' : ''}. Fingit locks it with a key that only your phone holds, and checks it before pairing.</p>
           <input id="fingit-pw" class="field" type="password" autocomplete="current-password" placeholder="${PW}" aria-label="${PW}" autofocus ${p.busy ? 'disabled' : ''}>
           ${p.error ? `<p class="field-error" role="alert">${esc(p.error)}</p>` : ''}` });
+    }
+    case 'addon-remove': {
+      const a = s.addons?.find((x) => x.id === d.id);
+      if (!a) return '';
+      return dialog({ title: `Remove ${esc(a.name)}?`, buttons: close() + button('Remove', 'confirm-addon-remove', { kind: 'primary', id: a.id }),
+        body: `<p>Quits ${esc(a.name)} and deletes its app. Its pairings and settings stay, so installing it again picks up where you left off.</p>` });
     }
     case 'fingit-remove':
       return dialog({ title: 'Remove phone unlock?', buttons: close() + button('Remove', 'confirm-fingit-remove', { kind: 'primary' }),

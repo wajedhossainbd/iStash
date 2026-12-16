@@ -5,6 +5,11 @@ updates installed copies through the app itself.
 
 ## Unreleased
 
+### Added
+- **Add-ons page.** Phone unlock moves here from Settings, next to View (use another device as a monitor),
+  Switch (one mouse and keyboard, files and copy/paste across devices) and Remote (control a computer from anywhere).
+  Each installs as its own app, checked against iStash's release first; the ones still being built show "Coming soon".
+
 ### Changed
 - **WinStash Phone unlock unlocks without a key press.** Fingit for Windows 1.1.1 signs in as soon as the phone's
   unlock arrives, and setup turns off the Windows lock-screen picture so the sign-in screen is ready (Remove puts it
@@ -12,6 +17,9 @@ updates installed copies through the app itself.
   1.1.0 no longer stops halfway when Fingit's service is running.
 
 ### Fixed
+- **Phone unlock works when the Mac's display is asleep.** The first key press after a phone unlock only woke the
+  screen, so the unlock was lost and you had to type the password. Fingit 1.1.2 checks that the lock screen took the
+  unlock and presses again (up to 3 times, only while the Mac is still locked). Update phone unlock on the Add-ons page.
 - **Phone unlock no longer needs a key press after updates.** macOS dropped fingitd's Accessibility permission with
   every new Fingit, so after a phone unlock the lock screen waited for a key. Fingit 1.1.1 is signed with iStash's
   certificate, so the permission now survives updates. Settings > Phone unlock offers the update; afterwards allow

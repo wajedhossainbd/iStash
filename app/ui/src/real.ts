@@ -179,9 +179,11 @@ export function createReal(invoke: Invoke): Api {
     invoke('widget_mode', { mode: s.settings.widget, left: s.settings.widgetSide === 'left' }).catch(() => {});
     islandLook();
     fingitStatus();
+    addonsStatus();
     invoke<{ camera: boolean; fans: boolean }>('permissions_status').then((p) => { Object.assign(s.permissions, p); emit(); }, () => {});
   }
 
+  function addonsStatus() { return invoke<State['addons']>('addons_status').then((a) => { s.addons = a; emit(); }, () => {}); }
   function fingitStatus() { return invoke<State['fingit']>('fingit_status').then((f) => { s.fingit = f; emit(); }, () => {}); }
   function islandLook() { invoke('set_island', { on: s.settings.island, glow: s.settings.islandGlow, secs: s.settings.islandSecs }).catch(() => {}); }
   const cleanScan = async () => { s.clean.items = await invoke<CleanItem[]>('clean_scan', { days: s.settings.cleanAge }); emit(); };
@@ -315,6 +317,11 @@ export function createReal(invoke: Invoke): Api {
     async keepScreen(on) { s.sys!.screenOn = await invoke<boolean>('keep_screen', { on }).catch((e) => { throw new Error(String(e)); }); emit(); },
     async keepAwake(on) { s.sys!.awake = await invoke<boolean>('keep_awake', { on }).catch((e) => { throw new Error(String(e)); }); emit(); },
     async lockScreen() { await invoke('lock_screen').catch((e) => { throw new Error(`macOS didn’t lock the screen: ${e}`); }); },
+    async addon(id, action) {
+      s.addonBusy = id; s.addonError = null; emit();
+      try { await invoke('addon_action', { id, action }); } catch (e) { s.addonError = String(e); } finally { s.addonBusy = null; await addonsStatus(); }
+      if (action === 'open') setTimeout(addonsStatus, 3000); // the app takes a moment to show up as running
+    },
     async fingit(action) {
       try { await invoke('fingit_action', { action }); } catch (e) { throw new Error(String(e)); } finally { await fingitStatus(); }
     },

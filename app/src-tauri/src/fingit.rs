@@ -21,9 +21,9 @@ const PLUGIN: &str = "/Library/Security/SecurityAgentPlugins/FingitAuthPlugin.bu
 const PORT: &str = "47821";
 const RELEASE: &str = "https://github.com/wajedhossainbd/iStash/releases/download/fingit";
 /// Each Fingit version gets its own file name, so older iStash copies keep finding the file their hash matches.
-const TARBALL: &str = "fingit-macos-1.1.1.tar.gz";
+const TARBALL: &str = "fingit-macos-1.1.2.tar.gz";
 /// Made by `scripts/fingit-bundle.sh`; change it together with TARBALL.
-const FINGIT_SHA256: &str = "2c49165604243053a0b35de5de245769d8b74334e09fa415602ef4c0bb668ef5";
+const FINGIT_SHA256: &str = "4ccf982902cb2057843f7629a2ed27ead96a90193d230b3bb478ee7e4c47cc84";
 
 /// Installed, running, whether it can pair from iStash (older Fingit can't), and the Android app's QR code.
 #[tauri::command(async)]

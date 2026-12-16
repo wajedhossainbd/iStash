@@ -10,7 +10,7 @@ import type { Route, Ui, View } from './screens';
 import { forWindows, WIN } from './ui';
 
 const native = '__TAURI_INTERNALS__' in window;
-const ROUTES: Route[] = ['overview', 'offload', 'drives', 'memory', 'internet', 'clean', 'settings', 'onboarding', 'popover'];
+const ROUTES: Route[] = ['overview', 'offload', 'drives', 'memory', 'internet', 'clean', 'addons', 'settings', 'onboarding', 'popover'];
 const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const root = document.getElementById('root')!;
 const tauri = () => import('./native');
@@ -216,6 +216,10 @@ const actions: Record<string, (id: string) => unknown> = {
   'pop-trash': () => { ui.dialog = { type: 'trash' }; },
   'fingit-install': () => { ui.dialog = { type: 'fingit-install' }; },
   'fingit-remove': () => { ui.dialog = { type: 'fingit-remove' }; },
+  'addon-install': (id) => api.addon(id, 'install'),
+  'addon-open': (id) => api.addon(id, 'open'),
+  'addon-remove': (id) => { ui.dialog = { type: 'addon-remove', id }; },
+  'confirm-addon-remove': (id) => { ui.dialog = null; return api.addon(id, 'remove'); },
   'fingit-pair': () => { ui.dialog = { type: 'fingit-pair' }; ui.pair = { step: 'password' }; },
   'fingit-pair-go': pairPhone,
   'confirm-fingit-install': async () => {
