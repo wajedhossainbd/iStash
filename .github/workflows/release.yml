@@ -103,11 +103,11 @@ jobs:
             gh release create "v$VERSION" out/* --latest --title "iStash $VERSION" --generate-notes
           fi
 
-  # WinStash, the Windows version from the same code. Runs after the Mac job so the release exists, then adds the
-  # Windows installer to it under a fixed name: releases/latest/download/WinStash-setup.exe always works.
+  # WinStash, the Windows version from the same code. Builds alongside the Mac job (about 4 minutes faster than after
+  # it), then waits for the Mac job's release and adds the Windows installer to it under a fixed name:
+  # releases/latest/download/WinStash-setup.exe always works.
   # shortcut: no Windows update package or code signing yet; WinStash users download new versions themselves.
   windows:
-    needs: build
     runs-on: windows-latest
     defaults:
       run:
@@ -156,4 +156,6 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           cp app/src-tauri/target/release/bundle/nsis/WinStash_*_x64-setup.exe WinStash-setup.exe
+          # The Mac job creates the release; wait up to 20 minutes for it (its runner can be slow to start).
+          for i in $(seq 120); do gh release view "v$VERSION" > /dev/null 2>&1 && break; sleep 10; done
           gh release upload "v$VERSION" WinStash-setup.exe --clobber
