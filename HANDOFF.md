@@ -24,11 +24,13 @@ session worktrees under `.claude/worktrees/` hold nothing unmerged and can be re
 - Owner: an iStash user must not install View/Switch/Remote as separate apps. Add-ons are added inside iStash, get
   their own sidebar page, and live in `~/Library/Application Support/iStash/addons` (old installs move on start).
 - View page: Share this screen (`iview --json`), plus Open viewer (still iView's own window).
-- Switch page: runs `iswitch-engine --json` (iSwitch 0.0.2): on/off, pairing code, devices with screen edge,
+- Switch page: runs `iswitch-engine --json` (iSwitch 0.0.4): on/off, pairing code, devices with screen edge,
   Control/Stop/Forget, Search again, Send files… (system file picker). Mac Accessibility for the engine is untested.
 - Asked the iView and iSwitch sessions for headless engines (discover/watch for View; devices, pairing, clipboard,
   files for Switch). When they ship, replace those window buttons with controls on the add-on's page.
-- Pinned: View 0.1.1 Mac (signed) and Windows (PR #20); Switch 0.0.1 Mac.
+- Pinned: View 0.1.1 Mac (signed) and Windows (PR #20); Switch 0.0.4 Mac (signed) and Windows (17 Dec).
+- 17 Dec: laptop WinStash updated to 0.1.71; Switch engine there starts and finds the Mac and the phone. The Switch page in
+  WinStash and real control between the two are not tested yet (need pairing on screen).
 
 ## Add-ons page (16 Dec 2026, PR #16, not merged)
 
