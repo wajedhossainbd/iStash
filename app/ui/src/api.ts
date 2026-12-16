@@ -157,7 +157,7 @@ export interface State {
     /** canShare: this add-on can share this computer (View); share: that sharing's link, pairing question or code. */
     canShare?: boolean; share?: { on: boolean; url?: string; ask?: { name: string; code: string } | null; code?: { name: string; code: string } | null; last?: string;
       /** Switch's engine: this computer's name, its devices, and whether the mouse is on another device. */
-      name?: string; remote?: boolean; devices?: { id: string; name: string; os: string | null; trusted: boolean; online: boolean; side: 'left' | 'right' | 'above' | 'below'; controlling: boolean; controlledBy: boolean }[] } | null }[];
+      name?: string; remote?: boolean; clipboard?: boolean; progress?: { direction: 'send' | 'receive'; name: string; done: number; total: number } | null; devices?: { id: string; name: string; os: string | null; trusted: boolean; online: boolean; side: 'left' | 'right' | 'above' | 'below'; controlling: boolean; controlledBy: boolean }[] } | null }[];
   addonBusy?: string | null;
   addonError?: string | null;
   fingit?: { installed: boolean; running: boolean; canPair: boolean; signed?: boolean; apkQr: string };
@@ -527,8 +527,9 @@ export function createMock(scenario: Scenario = 'normal', onboarded = scenario !
       else if (action === 'send') { const c = arg as Record<string, string>, d = a.share?.devices ?? [];
         if (c.connect) { d.forEach((x) => { x.controlling = x.id === c.connect; }); a.share!.remote = true; }
         if (c.disconnect) { d.forEach((x) => { x.controlling = false; }); a.share!.remote = false; }
-        if (c.set_side) d.find((x) => x.id === c.set_side)!.side = c.side as 'left'; }
-      else if (action === 'send-files') a.share = { ...a.share!, last: 'Sent 2 file(s).' };
+        if (c.set_side) d.find((x) => x.id === c.set_side)!.side = c.side as 'left';
+        if ('clipboard' in c) a.share!.clipboard = c.clipboard as unknown as boolean; }
+      else if (action === 'send-files') a.share = { ...a.share!, progress: { direction: 'send', name: '/Users/me/Movies/trip.mov', done: 420e6, total: 1.2e9 } };
       else if (action === 'unshare') a.share = { on: false };
       else if (action.startsWith('pair-')) a.share = { ...a.share!, ask: null, last: action === 'pair-yes' ? 'Paired: WAJED' : 'Declined.' };
       else a.running = true;

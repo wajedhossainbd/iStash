@@ -5,6 +5,10 @@ updates installed copies through the app itself.
 
 ## Unreleased
 
+### Added
+- **Switch 0.0.3**, now also on Windows (WinStash). Its page has an on/off switch for copy and paste between devices,
+  which iStash remembers, and shows progress while files are sent or received.
+
 ### Changed
 - **Add-ons are part of iStash now.** Adding one gives it its own page in the sidebar, and it is kept inside iStash's
   data instead of in Applications. View and Switch that were already added move there by themselves.
