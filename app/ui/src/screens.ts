@@ -565,7 +565,16 @@ export function addons(v: View) {
     return `<section><h2>${esc(a.name)}</h2><div class="group">
       ${row(esc(a.blurb), a.available ? `Its own app, installed for you only. ${a.version ? `Version ${esc(a.version)}.` : ''}` : 'Being built. It shows up here as soon as it is ready.', status)}
       ${actions ? row('', '', `<div class="actions">${actions}</div>`) : ''}
+      ${a.installed && a.canShare ? share(a) : ''}
     </div></section>`;
+  };
+  const share = (a: NonNullable<State['addons']>[number]) => {
+    const sh = a.share;
+    if (!sh?.on) return row(`Share this ${WIN ? 'PC' : 'Mac'}’s screen`, 'Lets your paired devices see this screen, or use it as a monitor.', button('Start sharing', 'addon-share', { id: a.id }));
+    return row('Sharing this screen', sh.url ? `Open on another device: <span class="mono">${esc(sh.url)}</span>` : 'Starting…', button('Stop sharing', 'addon-unshare', { id: a.id }))
+      + (sh.ask ? row(`“${esc(sh.ask.name)}” wants to pair`, `Accept only if it shows <b class="mono">${esc(sh.ask.code)}</b>.`, `<div class="actions">${button('Accept', 'addon-pair-yes', { kind: 'primary', id: a.id })} ${button('Decline', 'addon-pair-no', { id: a.id })}</div>`) : '')
+      + (sh.code ? row(`Pairing code for “${esc(sh.code.name)}”`, 'Type this code on that device.', `<span class="mono" style="font:var(--type-title)">${esc(sh.code.code)}</span>`) : '')
+      + (sh.last ? row('', esc(sh.last), '') : '');
   };
   return h + `<div class="page-body"><div class="form">
     ${s.addonError ? `<p class="field-error" role="alert">${esc(s.addonError)}</p>` : ''}

@@ -153,7 +153,9 @@ export interface State {
   /** canPair: this Fingit pairs inside iStash (1.1+); older ones need Update first. signed (Mac only): fingitd keeps
    *  its Accessibility permission through updates (1.1.1+); false offers Update. */
   /** The i* family add-ons (iView, iSwitch, iRemote): available = a bundle exists for this system. */
-  addons?: { id: string; name: string; blurb: string; version: string; available: boolean; installed: boolean; running: boolean }[];
+  addons?: { id: string; name: string; blurb: string; version: string; available: boolean; installed: boolean; running: boolean;
+    /** canShare: this add-on can share this computer (View); share: that sharing's link, pairing question or code. */
+    canShare?: boolean; share?: { on: boolean; url?: string; ask?: { name: string; code: string } | null; code?: { name: string; code: string } | null; last?: string } | null }[];
   addonBusy?: string | null;
   addonError?: string | null;
   fingit?: { installed: boolean; running: boolean; canPair: boolean; signed?: boolean; apkQr: string };
@@ -235,7 +237,7 @@ export interface Api {
   /** Phone unlock: install (also updates) and remove ask for the password and run Fingit's own scripts. */
   fingit(action: 'install' | 'remove'): Promise<void>;
   /** Add-ons: install (also updates) downloads and checks the bundle; open starts it; remove deletes the app. */
-  addon(id: string, action: 'install' | 'open' | 'remove'): Promise<void>;
+  addon(id: string, action: 'install' | 'open' | 'remove' | 'share' | 'unshare' | 'pair-yes' | 'pair-no'): Promise<void>;
   /** Pairing: the Mac login password goes to Fingit's daemon, which answers with the pairing QR code (SVG). */
   fingitPairStart(password: string): Promise<string>;
   /** Resolves with the phone's name once it has paired; rejects on timeout or Cancel. */
@@ -361,7 +363,7 @@ export function mockState(now = Date.now()): State {
     settings: { onboarded: false, theme: 'dark', login: true, menubar: true, dryRun: true, warnAt: 30, ejectGuard: true, updates: true, defaultDrive: null, cleanEvery: 'off', cleanAge: 7, widget: 'off', widgetSide: 'right', island: true, islandGlow: 'amber', islandSecs: 5, cleanKinds: ['caches', 'logs', 'temp'] },
     permissions: { volumes: false, notify: false },
     addons: [
-      { id: 'iview', name: 'View', blurb: 'Use another computer, tablet or phone as a monitor for this one, or mirror a screen to it.', version: '0.4.0', available: true, installed: true, running: false },
+      { id: 'iview', name: 'View', blurb: 'Use another computer, tablet or phone as a monitor for this one, or mirror a screen to it.', version: '0.4.0', available: true, installed: true, running: false, canShare: true, share: { on: false } },
       { id: 'iswitch', name: 'Switch', blurb: 'One mouse and keyboard for all your devices. Drag files and copy and paste between them.', version: '0.9.0', available: true, installed: false, running: false },
       { id: 'iremote', name: 'Remote', blurb: 'See and control another computer from anywhere, with zoom, from a computer or a phone.', version: '', available: false, installed: false, running: false },
     ],
@@ -515,7 +517,11 @@ export function createMock(scenario: Scenario = 'normal', onboarded = scenario !
     async addon(id, action) {
       const a = s.addons!.find((x) => x.id === id)!;
       s.addonBusy = id; emit(); await ok(); s.addonBusy = null;
-      if (action === 'install') a.installed = true; else if (action === 'remove') a.installed = a.running = false; else a.running = true;
+      if (action === 'install') a.installed = true; else if (action === 'remove') a.installed = a.running = false;
+      else if (action === 'share') a.share = { on: true, url: 'https://192.168.0.122:47900/', ask: { name: 'WAJED', code: '482913' } };
+      else if (action === 'unshare') a.share = { on: false };
+      else if (action.startsWith('pair-')) a.share = { ...a.share!, ask: null, last: action === 'pair-yes' ? 'Paired: WAJED' : 'Declined.' };
+      else a.running = true;
       emit();
     },
     async fingit(action) { await ok(); s.fingit!.installed = s.fingit!.running = action === 'install'; emit(); },

@@ -6,6 +6,8 @@ updates installed copies through the app itself.
 ## Unreleased
 
 ### Added
+- **View: share this computer's screen from iStash.** Start sharing on the Add-ons page; it shows the link to open on
+  another device, the pairing code, and Accept/Decline when a device asks to pair.
 - **Add-ons page.** Phone unlock moves here from Settings, next to View (use another device as a monitor),
   Switch (one mouse and keyboard, files and copy/paste across devices) and Remote (control a computer from anywhere).
   Each installs as its own app, checked against iStash's release first; the ones still being built show "Coming soon".

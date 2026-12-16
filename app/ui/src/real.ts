@@ -183,6 +183,8 @@ export function createReal(invoke: Invoke): Api {
     invoke<{ camera: boolean; fans: boolean }>('permissions_status').then((p) => { Object.assign(s.permissions, p); emit(); }, () => {});
   }
 
+  // While a computer is being shared, keep its link and pairing questions current.
+  setInterval(() => { if (s.addons?.some((a) => a.share?.on)) addonsStatus(); }, 2000);
   function addonsStatus() { return invoke<State['addons']>('addons_status').then((a) => { s.addons = a; emit(); }, () => {}); }
   function fingitStatus() { return invoke<State['fingit']>('fingit_status').then((f) => { s.fingit = f; emit(); }, () => {}); }
   function islandLook() { invoke('set_island', { on: s.settings.island, glow: s.settings.islandGlow, secs: s.settings.islandSecs }).catch(() => {}); }
