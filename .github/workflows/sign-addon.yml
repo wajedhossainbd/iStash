@@ -59,7 +59,12 @@ jobs:
           APPS=(s/*.app)
           [ ${#APPS[@]} -eq 1 ] && [ -d "${APPS[0]}" ] || { echo "The bundle must hold exactly one .app at the top"; exit 1; }
           APP="${APPS[0]}"
-          codesign --force --deep --sign "iStash Self Signed" "$APP"
+          # Inner programs first (e.g. iView's host next to its window app), then the app itself.
+          for f in "$APP"/Contents/MacOS/*; do
+            codesign --force --sign "iStash Self Signed" "$f"
+            codesign -d -r- "$f" 2>&1 | grep -q 'certificate root = H' || { echo "$f isn't tied to the certificate"; exit 1; }
+          done
+          codesign --force --sign "iStash Self Signed" "$APP"
           codesign --verify --deep --strict "$APP"
           codesign -d -r- "$APP" 2>&1 | grep -q 'certificate root = H' || { echo "The app's requirement isn't tied to the certificate"; exit 1; }
           COPYFILE_DISABLE=1 tar -czf "$OUT" -C s "$(basename "$APP")"
