@@ -67,8 +67,8 @@ function addonNav({ s, ui }: View) {
   const added = (s?.addons ?? []).filter((a) => a.installed);
   if (!added.length) return '';
   return `<div class="nav-group" id="nav-addons">Add-ons</div><div role="group" aria-labelledby="nav-addons">${added.map((a) => {
-    const on = ui.route === 'addons' && ui.addon === a.id, live = a.share?.on;
-    return `<a class="nav-item nav-drive ${on ? 'is-active' : ''}" href="#/addons/${encodeURIComponent(a.id)}" ${on ? 'aria-current="page"' : ''} aria-label="${esc(a.name)}${live ? ', sharing' : ''}">${icon('addons')}<span class="name">${esc(a.name)}</span>${live ? '<span class="badge" style="color:var(--accent-text)">Sharing</span>' : ''}</a>`;
+    const on = ui.route === 'addons' && ui.addon === a.id, live = a.share?.on, badge = a.id === 'iswitch' ? 'On' : 'Sharing';
+    return `<a class="nav-item nav-drive ${on ? 'is-active' : ''}" href="#/addons/${encodeURIComponent(a.id)}" ${on ? 'aria-current="page"' : ''} aria-label="${esc(a.name)}${live ? `, ${badge.toLowerCase()}` : ''}">${icon('addons')}<span class="name">${esc(a.name)}</span>${live ? `<span class="badge" style="color:var(--accent-text)">${badge}</span>` : ''}</a>`;
   }).join('')}</div>`;
 }
 
@@ -602,17 +602,38 @@ function addonPage(v: View, a: NonNullable<State['addons']>[number]) {
   };
   // shortcut: watching another device and Switch's controls still open their own window; they move into this page
   // when the View and Switch engines offer headless control (asked for 16 Dec).
-  const window = a.id === 'iview'
-    ? row('Watch another device', 'Shows a computer or phone that shares its screen with View.', button(a.running ? 'Viewer open' : 'Open viewer', 'addon-open', { id: a.id, disabled: a.running }))
-    : row(`${esc(a.name)} controls`, a.blurb, button(a.running ? 'Running' : `Start ${esc(a.name)}`, 'addon-open', { kind: 'primary', id: a.id, disabled: a.running }));
+  const body = a.id === 'iswitch' ? switchPage(a, row) : `<section><div class="group">
+      ${a.canShare ? share(a) : ''}
+      ${row('Watch another device', 'Shows a computer or phone that shares its screen with View.', button(a.running ? 'Viewer open' : 'Open viewer', 'addon-open', { id: a.id, disabled: a.running }))}
+    </div></section>`;
   return header(a.name, '') + `<div class="page-body"><div class="form">
     ${s.addonError ? `<p class="field-error" role="alert">${esc(s.addonError)}</p>` : ''}
-    <section><div class="group">
-      ${a.canShare ? share(a) : ''}
-      ${window}
-    </div></section>
+    ${body}
     <p class="tertiary" style="font:var(--type-caption)">${esc(a.name)} ${a.version ? esc(a.version) : ''} · <a href="#/addons">Add-ons</a></p>
   </div></div>`;
+}
+
+/** Switch, run by iStash: on/off, pairing, the devices and which screen edge leads to each, and sending files. */
+function switchPage(a: NonNullable<State['addons']>[number], row: (title: string, note: string, control: string) => string) {
+  const sh = a.share, on = !!sh?.on, here = WIN ? 'PC' : 'Mac';
+  const sides = ['left', 'right', 'above', 'below'] as const;
+  const device = (d: NonNullable<NonNullable<typeof sh>['devices']>[number]) => {
+    const note = [d.os, d.online ? 'online' : 'offline', d.trusted ? '' : 'not paired', d.controlledBy ? `controlling this ${here}` : ''].filter(Boolean).join(' · ');
+    const side = `<label class="sr-only" for="side-${esc(d.id)}">Screen edge for ${esc(d.name)}</label><select id="side-${esc(d.id)}" data-action="switch-side" data-id="${esc(d.id)}">${sides.map((x) => `<option value="${x}" ${d.side === x ? 'selected' : ''}>${x === 'above' || x === 'below' ? `${x[0].toUpperCase()}${x.slice(1)}` : `On the ${x}`}</option>`).join('')}</select>`;
+    const go = d.controlling ? button('Stop', 'switch-disconnect', { id: d.id, label: `Stop controlling ${d.name}` }) : button('Control', 'switch-connect', { kind: 'primary', id: d.id, disabled: !d.online, label: `Control ${d.name}` });
+    return row(`${esc(d.name)} ${d.controlling ? pill('ok', 'In use') : ''}`, esc(note), `<div class="actions">${side} ${go} ${button('Forget', 'switch-forget', { id: d.id, label: `Forget ${d.name}` })}</div>`);
+  };
+  const devices = sh?.devices ?? [];
+  return `<section><div class="group">
+      ${row(on ? `Switch is on${sh?.name ? ` as “${esc(sh.name)}”` : ''}` : 'Switch is off', on ? (sh?.remote ? `The mouse and keyboard are on another device. Move past the screen edge to come back.` : `Move the mouse past a screen edge to use the device on that side.`) : `Use this ${here}’s mouse and keyboard on your other devices, and copy and paste between them.`,
+        on ? button('Turn off', 'addon-unshare', { id: a.id }) : button('Turn on', 'addon-share', { kind: 'primary', id: a.id }))}
+      ${sh?.ask ? row(`“${esc(sh.ask.name)}” wants to pair`, `Accept only if it shows <b class="mono">${esc(sh.ask.code)}</b>.`, `<div class="actions">${button('Accept', 'addon-pair-yes', { kind: 'primary', id: a.id })} ${button('Decline', 'addon-pair-no', { id: a.id })}</div>`) : ''}
+      ${sh?.last ? row('', esc(sh.last), '') : ''}
+    </div></section>
+    ${on ? `<section><h2>Devices</h2><div class="group">
+      ${devices.length ? devices.map(device).join('') : row('No devices found yet', 'Turn on Switch on your other devices, on the same network.', '')}
+      ${row('', '', `<div class="actions">${button('Search again', 'switch-refresh')} ${button('Send files…', 'switch-send-files', { disabled: !devices.some((d) => d.controlling), title: 'Sends to the device you are controlling' })}</div>`)}
+    </div></section>` : ''}`;
 }
 
 // Phone unlock, powered by Fingit: the Android app's download QR first, then set up, pair, and remove.

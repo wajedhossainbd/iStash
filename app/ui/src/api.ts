@@ -155,7 +155,9 @@ export interface State {
   /** The i* family add-ons (iView, iSwitch, iRemote): available = a bundle exists for this system. */
   addons?: { id: string; name: string; blurb: string; version: string; available: boolean; installed: boolean; running: boolean;
     /** canShare: this add-on can share this computer (View); share: that sharing's link, pairing question or code. */
-    canShare?: boolean; share?: { on: boolean; url?: string; ask?: { name: string; code: string } | null; code?: { name: string; code: string } | null; last?: string } | null }[];
+    canShare?: boolean; share?: { on: boolean; url?: string; ask?: { name: string; code: string } | null; code?: { name: string; code: string } | null; last?: string;
+      /** Switch's engine: this computer's name, its devices, and whether the mouse is on another device. */
+      name?: string; remote?: boolean; devices?: { id: string; name: string; os: string | null; trusted: boolean; online: boolean; side: 'left' | 'right' | 'above' | 'below'; controlling: boolean; controlledBy: boolean }[] } | null }[];
   addonBusy?: string | null;
   addonError?: string | null;
   fingit?: { installed: boolean; running: boolean; canPair: boolean; signed?: boolean; apkQr: string };
@@ -237,7 +239,7 @@ export interface Api {
   /** Phone unlock: install (also updates) and remove ask for the password and run Fingit's own scripts. */
   fingit(action: 'install' | 'remove'): Promise<void>;
   /** Add-ons: install (also updates) downloads and checks the bundle; open starts it; remove deletes the app. */
-  addon(id: string, action: 'install' | 'open' | 'remove' | 'share' | 'unshare' | 'pair-yes' | 'pair-no'): Promise<void>;
+  addon(id: string, action: 'install' | 'open' | 'remove' | 'share' | 'unshare' | 'pair-yes' | 'pair-no' | 'send' | 'send-files', arg?: unknown): Promise<void>;
   /** Pairing: the Mac login password goes to Fingit's daemon, which answers with the pairing QR code (SVG). */
   fingitPairStart(password: string): Promise<string>;
   /** Resolves with the phone's name once it has paired; rejects on timeout or Cancel. */
@@ -514,11 +516,19 @@ export function createMock(scenario: Scenario = 'normal', onboarded = scenario !
     async keepAwake(on) { await ok(); s.sys!.awake = on; emit(); },
     async testIsland() { await ok(); },
     async openCamera() { await ok(); },
-    async addon(id, action) {
+    async addon(id, action, arg) {
       const a = s.addons!.find((x) => x.id === id)!;
       s.addonBusy = id; emit(); await ok(); s.addonBusy = null;
       if (action === 'install') a.installed = true; else if (action === 'remove') a.installed = a.running = false;
+      else if (action === 'share' && id === 'iswitch') a.share = { on: true, name: 'MacBook Pro', remote: false, ask: { name: 'Pixel 7', code: '204913' }, devices: [
+        { id: 'w1', name: 'WAJED', os: 'Windows', trusted: true, online: true, side: 'left', controlling: false, controlledBy: false },
+        { id: 'p7', name: 'Pixel 7', os: 'Android', trusted: false, online: true, side: 'right', controlling: false, controlledBy: false }] };
       else if (action === 'share') a.share = { on: true, url: 'https://192.168.0.122:47900/', ask: { name: 'WAJED', code: '482913' } };
+      else if (action === 'send') { const c = arg as Record<string, string>, d = a.share?.devices ?? [];
+        if (c.connect) { d.forEach((x) => { x.controlling = x.id === c.connect; }); a.share!.remote = true; }
+        if (c.disconnect) { d.forEach((x) => { x.controlling = false; }); a.share!.remote = false; }
+        if (c.set_side) d.find((x) => x.id === c.set_side)!.side = c.side as 'left'; }
+      else if (action === 'send-files') a.share = { ...a.share!, last: 'Sent 2 file(s).' };
       else if (action === 'unshare') a.share = { on: false };
       else if (action.startsWith('pair-')) a.share = { ...a.share!, ask: null, last: action === 'pair-yes' ? 'Paired: WAJED' : 'Declined.' };
       else a.running = true;

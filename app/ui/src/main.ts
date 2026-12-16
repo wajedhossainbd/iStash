@@ -222,6 +222,12 @@ const actions: Record<string, (id: string) => unknown> = {
   'addon-unshare': (id) => api.addon(id, 'unshare'),
   'addon-pair-yes': (id) => api.addon(id, 'pair-yes'),
   'addon-pair-no': (id) => api.addon(id, 'pair-no'),
+  // Switch: data-id is "<device id>"; the engine is always iswitch.
+  'switch-refresh': () => api.addon('iswitch', 'send', { refresh: true }),
+  'switch-connect': (id) => api.addon('iswitch', 'send', { connect: id }),
+  'switch-disconnect': () => api.addon('iswitch', 'send', { disconnect: true }),
+  'switch-forget': (id) => api.addon('iswitch', 'send', { forget: id }),
+  'switch-send-files': () => api.addon('iswitch', 'send-files'),
   'addon-remove': (id) => { ui.dialog = { type: 'addon-remove', id }; },
   'confirm-addon-remove': (id) => { ui.dialog = null; return api.addon(id, 'remove'); },
   'fingit-pair': () => { ui.dialog = { type: 'fingit-pair' }; ui.pair = { step: 'password' }; },
@@ -265,6 +271,7 @@ document.addEventListener('change', async (e) => {
   const el = e.target as HTMLInputElement, a = el.dataset.action, id = el.dataset.id!;
   if (a === 'setting') await api.set(id as 'login', el.checked);
   else if (a === 'setting-select') await api.set('warnAt', +el.value);
+  else if (a === 'switch-side') await api.addon('iswitch', 'send', { set_side: id, side: el.value });
   else if (a === 'pick-drive') ui.onboardDrive = id;
   else if (a === 'speed-server') await api.setSpeedServer(el.value);
 
