@@ -228,6 +228,7 @@ const actions: Record<string, (id: string) => unknown> = {
   'switch-disconnect': () => api.addon('iswitch', 'send', { disconnect: true }),
   'switch-forget': (id) => api.addon('iswitch', 'send', { forget: id }),
   'switch-send-files': () => api.addon('iswitch', 'send-files'),
+  'switch-clipboard': (on) => api.addon('iswitch', 'send', { clipboard: on === 'on' }),
   'addon-remove': (id) => { ui.dialog = { type: 'addon-remove', id }; },
   'confirm-addon-remove': (id) => { ui.dialog = null; return api.addon(id, 'remove'); },
   'fingit-pair': () => { ui.dialog = { type: 'fingit-pair' }; ui.pair = { step: 'password' }; },

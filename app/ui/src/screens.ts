@@ -628,6 +628,10 @@ function switchPage(a: NonNullable<State['addons']>[number], row: (title: string
       ${row(on ? `Switch is on${sh?.name ? ` as “${esc(sh.name)}”` : ''}` : 'Switch is off', on ? (sh?.remote ? `The mouse and keyboard are on another device. Move past the screen edge to come back.` : `Move the mouse past a screen edge to use the device on that side.`) : `Use this ${here}’s mouse and keyboard on your other devices, and copy and paste between them.`,
         on ? button('Turn off', 'addon-unshare', { id: a.id }) : button('Turn on', 'addon-share', { kind: 'primary', id: a.id }))}
       ${sh?.ask ? row(`“${esc(sh.ask.name)}” wants to pair`, `Accept only if it shows <b class="mono">${esc(sh.ask.code)}</b>.`, `<div class="actions">${button('Accept', 'addon-pair-yes', { kind: 'primary', id: a.id })} ${button('Decline', 'addon-pair-no', { id: a.id })}</div>`) : ''}
+      ${on ? row('Copy and paste between devices', sh?.clipboard === false ? 'Off. Files still go across.' : 'Text you copy here can be pasted on the device you control, and back.',
+        sh?.clipboard === false ? button('Turn on', 'switch-clipboard', { id: 'on', label: 'Turn on copy and paste' }) : button('Turn off', 'switch-clipboard', { id: 'off', label: 'Turn off copy and paste' })) : ''}
+      ${sh?.progress ? row(`${sh.progress.direction === 'send' ? 'Sending' : 'Receiving'} ${esc(sh.progress.name.split(/[\\/]/).pop() ?? '')}`, `${gb(sh.progress.done)} of ${gb(sh.progress.total)}`,
+        `<progress max="${sh.progress.total}" value="${sh.progress.done}" aria-label="Transfer progress"></progress>`) : ''}
       ${sh?.last ? row('', esc(sh.last), '') : ''}
     </div></section>
     ${on ? `<section><h2>Devices</h2><div class="group">

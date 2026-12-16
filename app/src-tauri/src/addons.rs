@@ -47,9 +47,9 @@ const ADDONS: &[Addon] = &[
         id: "iswitch",
         name: "Switch",
         blurb: "One mouse and keyboard for all your devices. Drag files and copy and paste between them.",
-        version: "0.0.2",
-        mac: ("iswitch-macos-0.0.2.tar.gz", "71906f153bdcf03ca36321e5b01203a83778ab155d1ac94f53ac7d5ee3c4d662"),
-        win: ("", ""),
+        version: "0.0.3",
+        mac: ("iswitch-macos-0.0.3.tar.gz", "03e6cd36ba852ccc1d90d2f40bc152836de8ce87a06cedd45394349d10a92e42"),
+        win: ("iswitch-windows-0.0.3.tar.gz", "3e9bf6cd075fa600be65241e36e787599ce41f211d317348a615dd0caf4a487b"),
         host: "iswitch-engine",
     },
     Addon {
@@ -290,6 +290,12 @@ fn share_start(id: &str, host: &Path) -> Result<(), String> {
             }
         });
     }
+    let prefs = load_prefs(id);
+    if let (Some(stdin), Some(on)) = (child.stdin.as_mut(), prefs.get("clipboard")) {
+        use std::io::Write;
+        let _ = writeln!(stdin, "{}", json!({ "clipboard": on }));
+        state.lock().unwrap()["clipboard"] = on.clone();
+    }
     SHARES.lock().unwrap().push((id, Share { child, state }));
     Ok(())
 }
@@ -336,7 +342,7 @@ fn pick_files() -> Result<Vec<String>, String> {
 /// Passes one of the page's commands to Switch's engine; only the commands it documents are let through.
 fn engine_send(id: &str, cmd: &Value) -> Result<(), String> {
     use std::io::Write;
-    const KNOWN: &[&str] = &["refresh", "connect", "connect_addr", "disconnect", "forget", "set_side", "side", "send_files"];
+    const KNOWN: &[&str] = &["refresh", "connect", "connect_addr", "disconnect", "forget", "set_side", "side", "send_files", "clipboard"];
     let ok = cmd.as_object().is_some_and(|o| !o.is_empty() && o.keys().all(|k| KNOWN.contains(&k.as_str())));
     if !ok {
         return Err("Unknown command.".into());
@@ -344,7 +350,20 @@ fn engine_send(id: &str, cmd: &Value) -> Result<(), String> {
     let mut shares = SHARES.lock().unwrap();
     let sh = shares.iter_mut().find(|(sid, _)| *sid == id).map(|(_, s)| s).ok_or("It isn't on.")?;
     let stdin = sh.child.stdin.as_mut().ok_or("It isn't on.")?;
-    writeln!(stdin, "{cmd}").map_err(|e| e.to_string())
+    writeln!(stdin, "{cmd}").map_err(|e| e.to_string())?;
+    // Switches like {"clipboard": false} last only while the engine runs: remember them and send them on each start.
+    if let Some(on) = cmd.get("clipboard") {
+        sh.state.lock().unwrap()["clipboard"] = on.clone();
+        let mut prefs = load_prefs(id);
+        prefs["clipboard"] = on.clone();
+        let _ = std::fs::write(home(id).join("istash-prefs.json"), prefs.to_string());
+    }
+    Ok(())
+}
+
+/// The engine switches the user set in iStash, kept next to the add-on.
+fn load_prefs(id: &str) -> Value {
+    std::fs::read_to_string(home(id).join("istash-prefs.json")).ok().and_then(|t| serde_json::from_str(&t).ok()).unwrap_or(json!({}))
 }
 
 /// Keeps what the page shows from Switch's engine events (keyed "type"): devices, a pairing code, and notices.
@@ -356,6 +375,12 @@ fn read_switch_line(st: &mut Value, e: &Value) {
         "remote" => st["remote"] = e["on"].clone(),
         "notice" => st["last"] = e["text"].clone(),
         "sent" => st["last"] = json!(format!("Sent {} file(s).", e["files"])),
+        "progress" => {
+            st["progress"] = json!({ "direction": e["direction"], "name": e["name"], "done": e["done"], "total": e["total"] });
+            if e["done"] == e["total"] {
+                st["progress"] = Value::Null; // the "notice" that follows says how it ended
+            }
+        }
         _ => {}
     }
 }
@@ -545,6 +570,10 @@ sleep 30
         read_host_line(&mut st, r#"{"type":"pair","code":"123456","name":"WAJED"}"#);
         assert_eq!((st["name"].as_str(), st["devices"][0]["side"].as_str(), st["ask"]["code"].as_str()), (Some("Mac mini"), Some("left"), Some("123456")));
         assert!(st["ask"]["id"].is_null(), "Switch's answer is {{\"pair\": bool}}");
+        read_host_line(&mut st, r#"{"type":"progress","direction":"send","name":"/a/b.mov","done":50,"total":100}"#);
+        assert_eq!(st["progress"]["done"], 50);
+        read_host_line(&mut st, r#"{"type":"progress","direction":"send","name":"/a/b.mov","done":100,"total":100}"#);
+        assert!(st["progress"].is_null());
         assert!(engine_send("iswitch", &json!({ "rm": "-rf" })).is_err());
         assert!(engine_send("iswitch", &json!({})).is_err());
         assert_eq!(engine_send("iswitch", &json!({ "refresh": true })).unwrap_err(), "It isn't on.");
