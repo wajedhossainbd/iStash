@@ -5,21 +5,29 @@ iStash (Mac) and WinStash (Windows) host the family's other apps as add-ons, on 
 | Add-on | What it does | How iStash runs it |
 |---|---|---|
 | Phone unlock (Fingit) | Unlock this computer with an Android phone's fingerprint | Installs Fingit's service with admin rights (`fingit.rs`) |
-| View (iView / WinView) | Use another device as a monitor for this one, or mirror a screen | Installs and opens the app (`addons.rs`) |
-| Switch (iSwitch / WinSwitch) | One mouse and keyboard for every device; files and copy/paste across them | Installs and opens the app |
-| Remote (iRemote / WinRemote) | See and control another computer from anywhere | Installs and opens the app |
+| View (iView / WinView) | Use another device as a monitor for this one, or mirror a screen | Runs `iview --json` for sharing (`addons.rs`) |
+| Switch (iSwitch / WinSwitch) | One mouse and keyboard for every device; files and copy/paste across them | Opens its window for now; a headless engine is requested |
+| Remote (iRemote / WinRemote) | See and control another computer from anywhere | Not published yet |
 
-Each add-on is its own app, built in its own repository. iStash never builds it from source:
+**An add-on is a part of iStash, not a separate app (owner, 16 Dec 2026).** The user adds it on the Add-ons page;
+it then gets its own page in iStash's sidebar, and iStash starts and stops its engine. It is stored in iStash's own
+data, never in Applications. The same add-on also exists as a standalone app for people without iStash.
+
+Each add-on is built in its own repository. iStash never builds it from source:
 
 1. The add-on's prebuilt bundle is uploaded to a release of this repository whose tag is the add-on id
    (`iview`, `iswitch`, `iremote`, `fingit`). Mac bundles are signed with the "iStash Self Signed" certificate, so
    macOS keeps their Screen Recording / Accessibility permission across updates.
 2. `app/src-tauri/src/addons.rs` pins each bundle's file name and SHA-256. An empty hash shows the add-on as
    "Coming soon".
-3. Install downloads the bundle, checks the hash, unpacks it into `~/Applications/iStash Add-ons/<id>` (Mac) or
-   `%LOCALAPPDATA%\iStash\addons\<id>` (Windows), with no admin rights, and replaces an older copy only after the new
-   one checks out.
-4. The add-on app is single-instance, so opening it from iStash or on its own gives the same running app.
+3. Adding it downloads the bundle, checks the hash, and unpacks it into
+   `~/Library/Application Support/iStash/addons/<id>` (Mac; marked `.metadata_never_index` so Spotlight and Launchpad
+   don't list it) or `%LOCALAPPDATA%\iStash\addons\<id>` (Windows), with no admin rights. An older copy is replaced
+   only after the new one checks out. Copies that 0.1.57–0.1.64 put in `~/Applications/iStash Add-ons` are moved
+   there on start.
+4. Engines are headless programs inside the bundle, run by iStash with `--json`: one JSON event per line on stdout,
+   one JSON command per line on stdin. View's is `iview` (`Contents/MacOS/iview`, `iview.exe`). Until an add-on
+   has one, its page opens the add-on's own window.
 
 ## Bundle layout
 

@@ -319,9 +319,9 @@ export function createReal(invoke: Invoke): Api {
     async keepScreen(on) { s.sys!.screenOn = await invoke<boolean>('keep_screen', { on }).catch((e) => { throw new Error(String(e)); }); emit(); },
     async keepAwake(on) { s.sys!.awake = await invoke<boolean>('keep_awake', { on }).catch((e) => { throw new Error(String(e)); }); emit(); },
     async lockScreen() { await invoke('lock_screen').catch((e) => { throw new Error(`macOS didn’t lock the screen: ${e}`); }); },
-    async addon(id, action) {
+    async addon(id, action, arg) {
       s.addonBusy = id; s.addonError = null; emit();
-      try { await invoke('addon_action', { id, action }); } catch (e) { s.addonError = String(e); } finally { s.addonBusy = null; await addonsStatus(); }
+      try { await invoke('addon_action', { id, action, arg: arg ?? null }); } catch (e) { s.addonError = String(e); } finally { s.addonBusy = null; await addonsStatus(); }
       if (action === 'open') setTimeout(addonsStatus, 3000); // the app takes a moment to show up as running
     },
     async fingit(action) {

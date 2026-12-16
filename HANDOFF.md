@@ -20,6 +20,16 @@ Branches: only `main`. Pull requests 1–4 are merged; 5 was closed as a duplica
 session worktrees under `.claude/worktrees/` hold nothing unmerged and can be removed. Start new work on a branch from
 `main`.
 
+## Built-in add-ons (16 Dec 2026, branch `claude/feat/builtin-addons`)
+- Owner: an iStash user must not install View/Switch/Remote as separate apps. Add-ons are added inside iStash, get
+  their own sidebar page, and live in `~/Library/Application Support/iStash/addons` (old installs move on start).
+- View page: Share this screen (`iview --json`), plus Open viewer (still iView's own window).
+- Switch page: runs `iswitch-engine --json` (iSwitch 0.0.2): on/off, pairing code, devices with screen edge,
+  Control/Stop/Forget, Search again, Send files… (system file picker). Mac Accessibility for the engine is untested.
+- Asked the iView and iSwitch sessions for headless engines (discover/watch for View; devices, pairing, clipboard,
+  files for Switch). When they ship, replace those window buttons with controls on the add-on's page.
+- Pinned: View 0.1.1 Mac (signed) and Windows (PR #20); Switch 0.0.1 Mac.
+
 ## Add-ons page (16 Dec 2026, PR #16, not merged)
 
 - New **Add-ons** page in iStash/WinStash: phone unlock (moved from Settings) plus View, Switch and Remote. How add-ons

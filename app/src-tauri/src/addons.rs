@@ -47,10 +47,10 @@ const ADDONS: &[Addon] = &[
         id: "iswitch",
         name: "Switch",
         blurb: "One mouse and keyboard for all your devices. Drag files and copy and paste between them.",
-        version: "0.0.1",
-        mac: ("iswitch-macos-0.0.1.tar.gz", "e32369d02c086f9c8674359957e8b061a108f8744862f6cb463830d3ae3b30c1"),
+        version: "0.0.2",
+        mac: ("iswitch-macos-0.0.2.tar.gz", "71906f153bdcf03ca36321e5b01203a83778ab155d1ac94f53ac7d5ee3c4d662"),
         win: ("", ""),
-        host: "",
+        host: "iswitch-engine",
     },
     Addon {
         id: "iremote",
@@ -74,6 +74,8 @@ fn bundle(a: &Addon) -> (&'static str, &'static str) {
 /// Every add-on with whether a bundle exists for this system, and whether it is installed and running.
 #[tauri::command(async)]
 pub fn addons_status() -> Value {
+    static SETTLED: std::sync::Once = std::sync::Once::new();
+    SETTLED.call_once(settle);
     Value::Array(
         ADDONS
             .iter()
@@ -89,9 +91,10 @@ pub fn addons_status() -> Value {
     )
 }
 
-/// "install" (also updates), "open" or "remove".
+/// "install" (also updates), "open", "remove", "share"/"unshare" (start or stop its engine), "pair-yes"/"pair-no",
+/// or "send" with `arg` as a command for the engine.
 #[tauri::command(async)]
-pub fn addon_action(id: String, action: String) -> Result<(), String> {
+pub fn addon_action(id: String, action: String, arg: Option<Value>) -> Result<(), String> {
     let a = ADDONS.iter().find(|a| a.id == id).ok_or("Unknown add-on.")?;
     match action.as_str() {
         "install" => install(a),
@@ -105,6 +108,14 @@ pub fn addon_action(id: String, action: String) -> Result<(), String> {
             Ok(())
         }
         "pair-yes" | "pair-no" => share_answer(a.id, action == "pair-yes"),
+        "send" => engine_send(a.id, &arg.unwrap_or(Value::Null)),
+        "send-files" => {
+            let files = pick_files()?;
+            if files.is_empty() {
+                return Ok(()); // cancelled
+            }
+            engine_send(a.id, &json!({ "send_files": files }))
+        }
         "remove" => {
             share_stop(a.id);
             if let Some(app) = installed_app(a.id) {
@@ -116,14 +127,43 @@ pub fn addon_action(id: String, action: String) -> Result<(), String> {
     }
 }
 
-/// Each add-on gets its own folder: ~/Applications/iStash Add-ons/<id> on a Mac, %LOCALAPPDATA%\iStash\addons\<id>.
-fn home(id: &str) -> PathBuf {
-    let base = if cfg!(windows) {
+/// Add-ons live inside iStash's own data, not among the user's apps: they are parts of iStash, not separate apps.
+/// ~/Library/Application Support/iStash/addons/<id> on a Mac, %LOCALAPPDATA%\iStash\addons\<id> on Windows.
+fn base() -> PathBuf {
+    if cfg!(windows) {
         PathBuf::from(std::env::var_os("LOCALAPPDATA").unwrap_or_default()).join("iStash").join("addons")
     } else {
-        PathBuf::from(std::env::var_os("HOME").unwrap_or_default()).join("Applications").join("iStash Add-ons")
-    };
-    base.join(id)
+        PathBuf::from(std::env::var_os("HOME").unwrap_or_default()).join("Library/Application Support/iStash/addons")
+    }
+}
+
+fn home(id: &str) -> PathBuf {
+    base().join(id)
+}
+
+/// Moves add-ons from where iStash 0.1.57-0.1.64 put them (~/Applications/iStash Add-ons) into iStash's data, and
+/// keeps Spotlight and Launchpad from listing their bundles as apps of their own.
+fn settle() {
+    let b = base();
+    let _ = std::fs::create_dir_all(&b);
+    if cfg!(windows) {
+        return;
+    }
+    let _ = std::fs::write(b.join(".metadata_never_index"), "");
+    move_old(&PathBuf::from(std::env::var_os("HOME").unwrap_or_default()).join("Applications/iStash Add-ons"), &b);
+}
+
+fn move_old(old: &Path, base: &Path) {
+    for a in ADDONS {
+        let (from, to) = (old.join(a.id), base.join(a.id));
+        if from.is_dir() && !to.exists() {
+            if let Some(app) = find_app(&from, 2) {
+                quit(&app);
+            }
+            let _ = std::fs::rename(&from, &to);
+        }
+    }
+    let _ = std::fs::remove_dir(old); // only if now empty
 }
 
 /// The app inside the add-on's folder: a `.app` bundle on a Mac, the first `.exe` on Windows.
@@ -205,8 +245,8 @@ fn host_path(a: &Addon, app: &Path) -> Option<PathBuf> {
     p.is_file().then_some(p)
 }
 
-/// A running sharing program (`iview --json`): iStash reads its JSON events for the link and pairing requests, and
-/// answers those on its input with `{"pair": id, "accept": bool}`.
+/// An add-on's headless engine run with `--json` (View's `iview`, Switch's `iswitch-engine`): iStash reads its JSON
+/// events for what its page shows and writes JSON commands to its input. It exits when iStash closes its input.
 struct Share {
     child: std::process::Child,
     state: std::sync::Arc<Mutex<Value>>,
@@ -216,13 +256,15 @@ static SHARES: Mutex<Vec<(&'static str, Share)>> = Mutex::new(Vec::new());
 
 fn share_state(id: &str) -> Value {
     let mut shares = SHARES.lock().unwrap();
-    if let Some(i) = shares.iter_mut().position(|(sid, sh)| *sid == id && sh.child.try_wait().is_ok_and(|e| e.is_none())) {
-        let mut v = shares[i].1.state.lock().unwrap().clone();
-        v["on"] = json!(true);
-        return v;
+    let Some((_, sh)) = shares.iter_mut().find(|(sid, _)| *sid == id) else { return json!({ "on": false }) };
+    // An engine that ended on its own keeps its last notice (e.g. "already running") until the next start.
+    let on = sh.child.try_wait().is_ok_and(|e| e.is_none());
+    let mut v = sh.state.lock().unwrap().clone();
+    v["on"] = json!(on);
+    if !on {
+        v["ask"] = Value::Null;
     }
-    shares.retain(|(sid, _)| *sid != id); // ended on its own
-    json!({ "on": false })
+    v
 }
 
 fn share_start(id: &str, host: &Path) -> Result<(), String> {
@@ -230,13 +272,14 @@ fn share_start(id: &str, host: &Path) -> Result<(), String> {
     if share_state(id)["on"] == true {
         return Ok(());
     }
+    share_stop(id); // forget one that ended
     let mut child = cmd(&host.to_string_lossy())
         .arg("--json")
         .stdin(std::process::Stdio::piped())
         .stdout(std::process::Stdio::piped())
         .stderr(std::process::Stdio::piped())
         .spawn()
-        .map_err(|e| format!("Couldn't start sharing: {e}"))?;
+        .map_err(|e| format!("Couldn't start it: {e}"))?;
     let state = std::sync::Arc::new(Mutex::new(json!({})));
     for out in [child.stdout.take().map(|o| Box::new(o) as Box<dyn std::io::Read + Send>),
                 child.stderr.take().map(|e| Box::new(e) as Box<dyn std::io::Read + Send>)].into_iter().flatten() {
@@ -263,22 +306,66 @@ fn share_stop(id: &str) {
 fn share_answer(id: &str, yes: bool) -> Result<(), String> {
     use std::io::Write;
     let mut shares = SHARES.lock().unwrap();
-    let sh = shares.iter_mut().find(|(sid, _)| *sid == id).map(|(_, s)| s).ok_or("Sharing isn't on.")?;
-    let stdin = sh.child.stdin.as_mut().ok_or("Sharing can't be answered.")?;
+    let sh = shares.iter_mut().find(|(sid, _)| *sid == id).map(|(_, s)| s).ok_or("It isn't on.")?;
+    let stdin = sh.child.stdin.as_mut().ok_or("It can't be answered.")?;
     let mut st = sh.state.lock().unwrap();
-    let pair = st["ask"]["id"].clone();
-    if pair.is_null() {
+    if st["ask"].is_null() {
         return Err("No device is asking to pair.".into());
     }
-    writeln!(stdin, "{}", json!({ "pair": pair, "accept": yes })).map_err(|e| e.to_string())?;
+    // View names the request by id; Switch has one pending request at a time.
+    let answer = if st["ask"]["id"].is_null() { json!({ "pair": yes }) } else { json!({ "pair": st["ask"]["id"], "accept": yes }) };
+    writeln!(stdin, "{answer}").map_err(|e| e.to_string())?;
     st["ask"] = Value::Null;
     st["last"] = json!(if yes { "Accepted." } else { "Declined." });
     Ok(())
 }
 
+/// Asks the user for files with the system's own open panel; an empty list when they cancel.
+fn pick_files() -> Result<Vec<String>, String> {
+    let out = if cfg!(windows) {
+        cmd("powershell").args(["-NoProfile", "-STA", "-Command",
+            "Add-Type -AssemblyName System.Windows.Forms; $d = New-Object System.Windows.Forms.OpenFileDialog; $d.Multiselect = $true; if ($d.ShowDialog() -eq 'OK') { $d.FileNames }"]).output()
+    } else {
+        cmd("/usr/bin/osascript").args(["-e", "set fs to choose file with prompt \"Send to the device this Mac controls\" with multiple selections allowed",
+            "-e", "set o to \"\"", "-e", "repeat with f in fs", "-e", "set o to o & POSIX path of f & linefeed", "-e", "end repeat", "-e", "o"]).output()
+    }
+    .map_err(|e| format!("Couldn't show the file picker: {e}"))?;
+    Ok(String::from_utf8_lossy(&out.stdout).lines().map(str::trim).filter(|l| !l.is_empty()).map(String::from).collect())
+}
+
+/// Passes one of the page's commands to Switch's engine; only the commands it documents are let through.
+fn engine_send(id: &str, cmd: &Value) -> Result<(), String> {
+    use std::io::Write;
+    const KNOWN: &[&str] = &["refresh", "connect", "connect_addr", "disconnect", "forget", "set_side", "side", "send_files"];
+    let ok = cmd.as_object().is_some_and(|o| !o.is_empty() && o.keys().all(|k| KNOWN.contains(&k.as_str())));
+    if !ok {
+        return Err("Unknown command.".into());
+    }
+    let mut shares = SHARES.lock().unwrap();
+    let sh = shares.iter_mut().find(|(sid, _)| *sid == id).map(|(_, s)| s).ok_or("It isn't on.")?;
+    let stdin = sh.child.stdin.as_mut().ok_or("It isn't on.")?;
+    writeln!(stdin, "{cmd}").map_err(|e| e.to_string())
+}
+
+/// Keeps what the page shows from Switch's engine events (keyed "type"): devices, a pairing code, and notices.
+fn read_switch_line(st: &mut Value, e: &Value) {
+    match e["type"].as_str().unwrap_or("") {
+        "ready" => st["name"] = e["name"].clone(),
+        "devices" => st["devices"] = e["devices"].clone(),
+        "pair" => st["ask"] = json!({ "name": e["name"], "code": e["code"] }),
+        "remote" => st["remote"] = e["on"].clone(),
+        "notice" => st["last"] = e["text"].clone(),
+        "sent" => st["last"] = json!(format!("Sent {} file(s).", e["files"])),
+        _ => {}
+    }
+}
+
 /// Keeps what the page shows from the host's JSON events: its link, a pairing question or code, and the last event.
 fn read_host_line(st: &mut Value, line: &str) {
     let Ok(e) = serde_json::from_str::<Value>(line) else { return };
+    if e.get("type").is_some() {
+        return read_switch_line(st, &e);
+    }
     let name = e["name"].as_str().unwrap_or("A device").to_string();
     match e["event"].as_str().unwrap_or("") {
         "ready" => st["url"] = e["url"].clone(),
@@ -368,6 +455,19 @@ mod tests {
     }
 
     #[test]
+    fn moves_old_installs_into_istash() {
+        let d = std::env::temp_dir().join(format!("istash-addon-move-{}", std::process::id()));
+        let (old, new) = (d.join("old"), d.join("new"));
+        std::fs::create_dir_all(old.join("iview/iView.app")).unwrap();
+        std::fs::create_dir_all(old.join("iswitch/iSwitch.app")).unwrap();
+        std::fs::create_dir_all(new.join("iswitch/iSwitch.app")).unwrap(); // already there: left alone
+        move_old(&old, &new);
+        assert!(new.join("iview/iView.app").is_dir() && !old.join("iview").exists());
+        assert!(old.join("iswitch").exists(), "an add-on already in its new place keeps the old copy");
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
     fn finds_the_app_one_folder_down() {
         let d = std::env::temp_dir().join(format!("istash-addon-test-{}", std::process::id()));
         let app = if cfg!(windows) { d.join("iview").join("iview-app.exe") } else { d.join("iview").join("iView.app") };
@@ -435,6 +535,19 @@ sleep 30
         share_stop("iview");
         assert_eq!(share_state("iview")["on"], false);
         let _ = std::fs::remove_file(&script);
+    }
+
+    #[test]
+    fn reads_switch_engine_events_and_filters_commands() {
+        let mut st = json!({});
+        read_host_line(&mut st, r#"{"type":"ready","name":"Mac mini"}"#);
+        read_host_line(&mut st, r#"{"type":"devices","devices":[{"id":"a","name":"WAJED","os":"Windows","trusted":true,"online":true,"side":"left","controlling":false,"controlledBy":false}]}"#);
+        read_host_line(&mut st, r#"{"type":"pair","code":"123456","name":"WAJED"}"#);
+        assert_eq!((st["name"].as_str(), st["devices"][0]["side"].as_str(), st["ask"]["code"].as_str()), (Some("Mac mini"), Some("left"), Some("123456")));
+        assert!(st["ask"]["id"].is_null(), "Switch's answer is {{\"pair\": bool}}");
+        assert!(engine_send("iswitch", &json!({ "rm": "-rf" })).is_err());
+        assert!(engine_send("iswitch", &json!({})).is_err());
+        assert_eq!(engine_send("iswitch", &json!({ "refresh": true })).unwrap_err(), "It isn't on.");
     }
 
     #[test]
