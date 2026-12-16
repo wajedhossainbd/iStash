@@ -1,0 +1,68 @@
+# Signs an add-on's Mac app (iView, iSwitch, iRemote) with the iStash certificate, so macOS keeps its Screen
+# Recording and Accessibility permission across updates (an ad-hoc signature changes with every build).
+#
+# Run by hand after uploading <addon>-macos-<version>-unsigned.tar.gz (one <Name>.app at the top) to the add-on's
+# release (tag = add-on id). It uploads <addon>-macos-<version>.tar.gz and shows its SHA-256 in the run summary, for
+# the add-on's entry in app/src-tauri/src/addons.rs. See docs/ADDONS.md.
+name: Sign an add-on for macOS
+
+on:
+  workflow_dispatch:
+    inputs:
+      addon:
+        description: Add-on id
+        required: true
+        type: choice
+        options: [iview, iswitch, iremote]
+      version:
+        description: Add-on version, e.g. 0.1.0
+        required: true
+
+permissions:
+  contents: write
+
+jobs:
+  sign:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      # Same keychain setup as release.yml.
+      - name: Set up the signing certificate
+        env:
+          APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
+          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+        run: |
+          KC="$RUNNER_TEMP/istash.keychain-db"
+          echo "$APPLE_CERTIFICATE" | base64 --decode > "$RUNNER_TEMP/istash.p12"
+          security create-keychain -p ci "$KC"
+          security set-keychain-settings -lut 21600 "$KC"
+          security unlock-keychain -p ci "$KC"
+          security import "$RUNNER_TEMP/istash.p12" -k "$KC" -P "$APPLE_CERTIFICATE_PASSWORD" -T /usr/bin/codesign
+          security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k ci "$KC" > /dev/null
+          security list-keychains -d user -s "$KC" $(security list-keychains -d user | tr -d '"')
+          rm "$RUNNER_TEMP/istash.p12"
+          sudo security add-trusted-cert -d -r trustRoot -p codeSign -k /Library/Keychains/System.keychain app/src-tauri/signing/istash.crt
+          security find-identity -v -p codesigning "$KC" | grep -q '"iStash Self Signed"'
+
+      - name: Sign the app and upload the bundle
+        env:
+          GH_TOKEN: ${{ github.token }}
+          A: ${{ inputs.addon }}
+          V: ${{ inputs.version }}
+        run: |
+          [[ "$V" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "Version must look like 0.1.0"; exit 1; }
+          OUT="$A-macos-$V.tar.gz"
+          gh release download "$A" -p "$A-macos-$V-unsigned.tar.gz" -D in
+          mkdir s
+          tar -xzf "in/$A-macos-$V-unsigned.tar.gz" -C s
+          APPS=(s/*.app)
+          [ ${#APPS[@]} -eq 1 ] && [ -d "${APPS[0]}" ] || { echo "The bundle must hold exactly one .app at the top"; exit 1; }
+          APP="${APPS[0]}"
+          codesign --force --deep --sign "iStash Self Signed" "$APP"
+          codesign --verify --deep --strict "$APP"
+          codesign -d -r- "$APP" 2>&1 | grep -q 'certificate root = H' || { echo "The app's requirement isn't tied to the certificate"; exit 1; }
+          COPYFILE_DISABLE=1 tar -czf "$OUT" -C s "$(basename "$APP")"
+          # No --clobber: each version gets a new name, and a published bundle never changes under its pinned hash.
+          gh release upload "$A" "$OUT"
+          echo "$OUT  sha256 $(shasum -a 256 "$OUT" | cut -d' ' -f1)" | tee -a "$GITHUB_STEP_SUMMARY"
