@@ -203,9 +203,8 @@ fn host_path(a: &Addon, app: &Path) -> Option<PathBuf> {
     p.is_file().then_some(p)
 }
 
-/// A running sharing program: iStash reads its output for the link and pairing requests, and answers those on its
-/// input, the way its Terminal user would. shortcut: parses iView's printed lines; switch to a JSON event output
-/// when iView offers one.
+/// A running sharing program (`iview --json`): iStash reads its JSON events for the link and pairing requests, and
+/// answers those on its input with `{"pair": id, "accept": bool}`.
 struct Share {
     child: std::process::Child,
     state: std::sync::Arc<Mutex<Value>>,
@@ -230,6 +229,7 @@ fn share_start(id: &str, host: &Path) -> Result<(), String> {
         return Ok(());
     }
     let mut child = cmd(&host.to_string_lossy())
+        .arg("--json")
         .stdin(std::process::Stdio::piped())
         .stdout(std::process::Stdio::piped())
         .stderr(std::process::Stdio::piped())
@@ -263,27 +263,34 @@ fn share_answer(id: &str, yes: bool) -> Result<(), String> {
     let mut shares = SHARES.lock().unwrap();
     let sh = shares.iter_mut().find(|(sid, _)| *sid == id).map(|(_, s)| s).ok_or("Sharing isn't on.")?;
     let stdin = sh.child.stdin.as_mut().ok_or("Sharing can't be answered.")?;
-    stdin.write_all(if yes { b"y\n" } else { b"n\n" }).map_err(|e| e.to_string())?;
-    sh.state.lock().unwrap()["ask"] = Value::Null;
+    let mut st = sh.state.lock().unwrap();
+    let pair = st["ask"]["id"].clone();
+    if pair.is_null() {
+        return Err("No device is asking to pair.".into());
+    }
+    writeln!(stdin, "{}", json!({ "pair": pair, "accept": yes })).map_err(|e| e.to_string())?;
+    st["ask"] = Value::Null;
+    st["last"] = json!(if yes { "Accepted." } else { "Declined." });
     Ok(())
 }
 
-/// Keeps what the page shows from the host's output: its link, a pairing question or code, and the last event.
+/// Keeps what the page shows from the host's JSON events: its link, a pairing question or code, and the last event.
 fn read_host_line(st: &mut Value, line: &str) {
-    let quoted = |l: &str| l.split('"').nth(1).map(str::to_string);
-    let word_after = |l: &str, key: &str| l.split(key).nth(1).and_then(|r| r.split_whitespace().next()).map(|w| w.trim_end_matches(['?', '.']).to_string());
-    if let Some(url) = line.split("Open on another device: ").nth(1) {
-        st["url"] = json!(url.trim());
-    } else if line.contains("wants to pair") {
-        st["ask"] = json!({ "name": quoted(line), "code": word_after(line, "Does it show") });
-    } else if line.starts_with("Pairing code for") {
-        st["code"] = json!({ "name": quoted(line), "code": line.rsplit(": ").next().map(str::trim) });
-    } else if line.starts_with("Paired: ") || line == "Accepted." || line == "Declined." {
-        st["ask"] = Value::Null;
-        st["code"] = Value::Null;
-        st["last"] = json!(line.trim());
-    } else if line.ends_with(" is watching") || line.ends_with(" left") || line.starts_with("Too many wrong codes") {
-        st["last"] = json!(line.trim());
+    let Ok(e) = serde_json::from_str::<Value>(line) else { return };
+    let name = e["name"].as_str().unwrap_or("A device").to_string();
+    match e["event"].as_str().unwrap_or("") {
+        "ready" => st["url"] = e["url"].clone(),
+        "pair_request" => st["ask"] = json!({ "id": e["id"], "name": name, "code": e["code"] }),
+        "pair_code" => st["code"] = json!({ "name": name, "code": e["code"] }),
+        "paired" => {
+            st["code"] = Value::Null;
+            st["last"] = json!(format!("Paired: {name}"));
+        }
+        "watching" => st["last"] = json!(format!("{name} is watching")),
+        "left" => st["last"] = json!(format!("{name} left")),
+        "pairing_locked" => st["last"] = json!("Too many wrong codes: pairing is off until sharing restarts."),
+        "problem" => st["last"] = e["message"].clone(),
+        _ => {}
     }
 }
 
@@ -392,15 +399,16 @@ mod tests {
     #[test]
     fn reads_the_view_host_output() {
         let mut st = json!({});
-        read_host_line(&mut st, "iView: 1 display(s) (1920x1080). Open on another device: https://192.168.0.122:47900/");
-        assert_eq!(st["url"], "https://192.168.0.122:47900/");
-        read_host_line(&mut st, "The app on \"WAJED\" wants to pair. Does it show 482913? Type y and Enter to accept, n to decline.");
-        assert_eq!(st["ask"], json!({ "name": "WAJED", "code": "482913" }));
-        read_host_line(&mut st, "Pairing code for \"Pixel 7\": 118204");
+        read_host_line(&mut st, r#"{"displays":[{"height":1440,"id":2,"width":2560}],"event":"ready","url":"https://192.168.0.122:47950/"}"#);
+        assert_eq!(st["url"], "https://192.168.0.122:47950/");
+        read_host_line(&mut st, r#"{"event":"pair_request","id":3,"name":"WAJED","code":"482913"}"#);
+        assert_eq!(st["ask"], json!({ "id": 3, "name": "WAJED", "code": "482913" }));
+        read_host_line(&mut st, r#"{"event":"pair_code","name":"Pixel 7","code":"118204"}"#);
         assert_eq!(st["code"]["code"], "118204");
-        read_host_line(&mut st, "Paired: WAJED (id ab12)");
-        assert!(st["ask"].is_null() && st["code"].is_null());
-        read_host_line(&mut st, "WAJED is watching");
+        read_host_line(&mut st, r#"{"event":"paired","id":"ab12","name":"WAJED"}"#);
+        assert!(st["code"].is_null() && st["last"] == "Paired: WAJED");
+        read_host_line(&mut st, "not json");
+        read_host_line(&mut st, r#"{"event":"watching","id":"ab12","name":"WAJED"}"#);
         assert_eq!(st["last"], "WAJED is watching");
     }
 
@@ -409,13 +417,19 @@ mod tests {
     fn runs_a_host_and_answers_its_pairing_question() {
         use std::os::unix::fs::PermissionsExt;
         let script = std::env::temp_dir().join(format!("istash-fake-host-{}", std::process::id()));
-        std::fs::write(&script, "#!/bin/sh\necho 'iView: 1 display(s) (1x1). Open on another device: https://h:1/'\necho 'The app on \"P\" wants to pair. Does it show 123456? Type y'\nread a; [ \"$a\" = y ] && echo Accepted.\nsleep 30\n").unwrap();
+        std::fs::write(&script, r#"#!/bin/sh
+[ "$1" = --json ] || exit 1
+echo '{"event":"ready","url":"https://h:1/","displays":[]}'
+echo '{"event":"pair_request","id":7,"name":"P","code":"123456"}'
+read a; [ "$a" = '{"accept":true,"pair":7}' ] && echo '{"event":"paired","id":"x","name":"P"}'
+sleep 30
+"#).unwrap();
         std::fs::set_permissions(&script, std::fs::Permissions::from_mode(0o755)).unwrap();
         share_start("iview", &script).unwrap();
         let wait = |f: &dyn Fn(&Value) -> bool| (0..50).any(|_| { std::thread::sleep(std::time::Duration::from_millis(50)); f(&share_state("iview")) });
         assert!(wait(&|v| v["ask"]["code"] == "123456" && v["url"] == "https://h:1/"));
         share_answer("iview", true).unwrap();
-        assert!(wait(&|v| v["last"] == "Accepted."));
+        assert!(wait(&|v| v["last"] == "Paired: P"));
         share_stop("iview");
         assert_eq!(share_state("iview")["on"], false);
         let _ = std::fs::remove_file(&script);
