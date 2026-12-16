@@ -594,7 +594,7 @@ function addonPage(v: View, a: NonNullable<State['addons']>[number]) {
   const row = (title: string, note: string, control: string) => `<div class="row"><div>${title}${note ? `<small>${note}</small>` : ''}</div>${control}</div>`;
   const share = (a: NonNullable<State['addons']>[number]) => {
     const sh = a.share;
-    if (!sh?.on) return row(`Share this ${WIN ? 'PC' : 'Mac'}’s screen`, 'Lets your paired devices see this screen, or use it as a monitor.', button('Start sharing', 'addon-share', { id: a.id }));
+    if (!sh?.on) return row(`Share this ${WIN ? 'PC' : 'Mac'}’s screen`, sh?.last ? esc(sh.last) : 'Lets your paired devices see this screen, or use it as a monitor.', button('Start sharing', 'addon-share', { id: a.id }));
     return row('Sharing this screen', sh.url ? `Open on another device: <span class="mono">${esc(sh.url)}</span>` : 'Starting…', button('Stop sharing', 'addon-unshare', { id: a.id }))
       + (sh.ask ? row(`“${esc(sh.ask.name)}” wants to pair`, `Accept only if it shows <b class="mono">${esc(sh.ask.code)}</b>.`, `<div class="actions">${button('Accept', 'addon-pair-yes', { kind: 'primary', id: a.id })} ${button('Decline', 'addon-pair-no', { id: a.id })}</div>`) : '')
       + (sh.code ? row(`Pairing code for “${esc(sh.code.name)}”`, 'Type this code on that device.', `<span class="mono" style="font:var(--type-title)">${esc(sh.code.code)}</span>`) : '')

@@ -28,7 +28,8 @@ session worktrees under `.claude/worktrees/` hold nothing unmerged and can be re
   Control/Stop/Forget, Search again, Send files… (system file picker). Mac Accessibility for the engine is untested.
 - Asked the iView and iSwitch sessions for headless engines (discover/watch for View; devices, pairing, clipboard,
   files for Switch). When they ship, replace those window buttons with controls on the add-on's page.
-- Pinned: View 0.1.1 Mac (signed) and Windows (PR #20); Switch 0.0.5 Mac (signed) and Windows (17 Dec).
+- Pinned: View 0.1.2 Mac (signed) and Windows (17 Dec; the iView app now also hosts, so it and `iview --json` must not
+  both run: same ports 47900/47901); Switch 0.0.5 Mac (signed) and Windows (17 Dec).
 - 17 Dec: laptop WinStash updated to 0.1.71; Switch engine there starts and finds the Mac and the phone. The Switch page in
   WinStash and real control between the two are not tested yet (need pairing on screen).
 

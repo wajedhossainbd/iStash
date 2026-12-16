@@ -6,6 +6,9 @@ updates installed copies through the app itself.
 ## Unreleased
 
 ### Added
+- **View 0.1.2**: smoother picture on the same Wi-Fi (steady frame pacing, fewer full-frame refreshes, backs off
+  when the network drops packets), and watching from away no longer gets stuck at "Connecting". The viewer window can
+  also share its own screen; run either it or Share this screen in iStash, not both.
 - **Switch 0.0.5**, now also on Windows (WinStash), with copy and paste to and from Windows. Files can be sent from the computer being controlled too. Its page has an on/off switch for copy and paste between devices,
   which iStash remembers, and shows progress while files are sent or received.
 

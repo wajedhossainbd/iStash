@@ -36,11 +36,11 @@ const ADDONS: &[Addon] = &[
         id: "iview",
         name: "View",
         blurb: "Use another computer, tablet or phone as a monitor for this one, or mirror a screen to it.",
-        version: "0.1.1",
-        mac: ("iview-macos-0.1.1.tar.gz", "d06a8379d1c93728ae896d06eb0d483056e44d0a75566b1124dabe408df8c9ed"),
+        version: "0.1.2",
+        mac: ("iview-macos-0.1.2.tar.gz", "7cc20b6f012e9d1b5eb508af555ff15f063bdd8b41858e794557e6639bbf60cc"),
         // Windows has no code signing yet; the SHA-256 pin is the check. iview-app.exe sorts before iview.exe, so
         // it is the app that Open starts.
-        win: ("iview-windows-0.1.1.tar.gz", "3d40ae3216d184d646b3bebc55570b7a74212db755c9135d16c680c5d922e96b"),
+        win: ("iview-windows-0.1.2.tar.gz", "4acb31e79047d4e25cbddc024b1d48ce4f83795ccfff01ac1d6413e386590e6f"),
         host: "iview",
     },
     Addon {
@@ -387,7 +387,13 @@ fn read_switch_line(st: &mut Value, e: &Value) {
 
 /// Keeps what the page shows from the host's JSON events: its link, a pairing question or code, and the last event.
 fn read_host_line(st: &mut Value, line: &str) {
-    let Ok(e) = serde_json::from_str::<Value>(line) else { return };
+    let Ok(e) = serde_json::from_str::<Value>(line) else {
+        // The View host prints this on stderr and exits when its ports are taken (os error 48 on Mac, 10048 on Windows).
+        if line.contains("Address already in use") || line.contains("os error 10048") {
+            st["last"] = json!("Another copy of View is already sharing this screen. Close the iView window and try again.");
+        }
+        return;
+    };
     if e.get("type").is_some() {
         return read_switch_line(st, &e);
     }
@@ -537,6 +543,8 @@ mod tests {
         read_host_line(&mut st, "not json");
         read_host_line(&mut st, r#"{"event":"watching","id":"ab12","name":"WAJED"}"#);
         assert_eq!(st["last"], "WAJED is watching");
+        read_host_line(&mut st, "iView: could not start: Address already in use (os error 48)");
+        assert!(st["last"].as_str().unwrap().starts_with("Another copy of View"));
     }
 
     #[cfg(unix)]
