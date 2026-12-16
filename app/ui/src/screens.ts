@@ -590,7 +590,7 @@ function phoneUnlock(f: NonNullable<State['fingit']>, row: (title: string, note:
       ${f.canPair ? row('Pair a phone', `Enter your ${PW}, then scan the code with the Fingit app.`, button('Pair…', 'fingit-pair', { kind: 'primary' })) : ''}
       ${!f.canPair ? row('Update phone unlock', 'The new version pairs your phone right here, with no Terminal.', button('Update…', 'fingit-install', { kind: 'primary' }))
         : f.signed === false ? row('Update phone unlock', 'The new version keeps unlocking without a key press after future updates. Allow fingitd in Accessibility once more afterwards.', button('Update…', 'fingit-install'))
-        : ''}
+        : row('Update phone unlock', 'Gets the newest Fingit from iStash’s release. Your paired phones keep working.', button('Update…', 'fingit-install'))}
       ${WIN ? '' : row('Unlock without pressing a key', 'Allow fingitd in Accessibility.', button('Open Accessibility…', 'open', { id: 'accessibility' }))}
       ${row('Remove phone unlock', 'Puts the lock screen back as it was.', button('Remove…', 'fingit-remove'))}`
       : row('Set up', `Installs Fingit’s unlock service. ${ASKS}`, button('Set up…', 'fingit-install', { kind: 'primary' }))}

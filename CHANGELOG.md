@@ -17,6 +17,9 @@ updates installed copies through the app itself.
   1.1.0 no longer stops halfway when Fingit's service is running.
 
 ### Fixed
+- **Phone unlock works when the Mac's display is asleep.** The first key press after a phone unlock only woke the
+  screen, so the unlock was lost and you had to type the password. Fingit 1.1.2 checks that the lock screen took the
+  unlock and presses again (up to 3 times, only while the Mac is still locked). Update phone unlock on the Add-ons page.
 - **Phone unlock no longer needs a key press after updates.** macOS dropped fingitd's Accessibility permission with
   every new Fingit, so after a phone unlock the lock screen waited for a key. Fingit 1.1.1 is signed with iStash's
   certificate, so the permission now survives updates. Settings > Phone unlock offers the update; afterwards allow
