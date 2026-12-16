@@ -36,8 +36,8 @@ const ADDONS: &[Addon] = &[
         id: "iview",
         name: "View",
         blurb: "Use another computer, tablet or phone as a monitor for this one, or mirror a screen to it.",
-        version: "",
-        mac: ("", ""),
+        version: "0.1.1",
+        mac: ("iview-macos-0.1.1.tar.gz", "d06a8379d1c93728ae896d06eb0d483056e44d0a75566b1124dabe408df8c9ed"),
         win: ("", ""),
         host: "iview",
     },
@@ -444,12 +444,12 @@ sleep 30
 
 #[cfg(test)]
 mod live {
-    /// Downloads and installs the real published Switch bundle; run with HOME pointing at a scratch folder.
+    /// Downloads and installs a real published bundle (ADDON=<id>, default iswitch); run the test binary with HOME pointing at a scratch folder.
     #[test]
     #[ignore]
     fn installs_the_published_switch() {
-        let a = super::ADDONS.iter().find(|a| a.id == "iswitch").unwrap();
+        let a = super::ADDONS.iter().find(|a| a.id == std::env::var("ADDON").as_deref().unwrap_or("iswitch")).unwrap();
         super::install(a).unwrap();
-        assert!(super::installed_app("iswitch").is_some());
+        assert!(super::installed_app(a.id).is_some());
     }
 }
