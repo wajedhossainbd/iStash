@@ -279,3 +279,15 @@ mod tests {
         assert!(install(&ADDONS[0]).is_err() || !bundle(&ADDONS[0]).1.is_empty());
     }
 }
+
+#[cfg(test)]
+mod live {
+    /// Downloads and installs the real published Switch bundle; run with HOME pointing at a scratch folder.
+    #[test]
+    #[ignore]
+    fn installs_the_published_switch() {
+        let a = super::ADDONS.iter().find(|a| a.id == "iswitch").unwrap();
+        super::install(a).unwrap();
+        assert!(super::installed_app("iswitch").is_some());
+    }
+}
