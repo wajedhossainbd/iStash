@@ -143,26 +143,32 @@ fn install(a: &Addon) -> Result<(), String> {
         if !got.success() {
             return Err(format!("{} couldn't be downloaded. Nothing was changed.", a.name));
         }
-        if sha256(&tar).as_deref() != Some(sha) {
-            return Err(format!("The downloaded {} didn't match. Nothing was changed.", a.name));
-        }
-        let unpacked = tmp.join("x");
-        std::fs::create_dir_all(&unpacked).map_err(|e| e.to_string())?;
-        let x = cmd("tar").arg("-xzf").arg(&tar).arg("-C").arg(&unpacked).status().map_err(|e| e.to_string())?;
-        if !x.success() || find_app(&unpacked, 2).is_none() {
-            return Err(format!("{}'s files couldn't be unpacked. Nothing was changed.", a.name));
-        }
-        // Swap in the new copy only now; an open old copy is quit first so its files can be replaced.
-        let dest = home(a.id);
         if let Some(app) = installed_app(a.id) {
-            quit(&app);
+            quit(&app); // an open old copy is quit first so its files can be replaced
         }
-        let _ = std::fs::remove_dir_all(&dest);
-        std::fs::create_dir_all(dest.parent().unwrap_or(&dest)).map_err(|e| e.to_string())?;
-        std::fs::rename(&unpacked, &dest).or_else(|_| copy_dir(&unpacked, &dest)).map_err(|e| e.to_string())
+        place(&tar, sha, &home(a.id)).map_err(|e| format!("{}: {e}", a.name))
     })();
     let _ = std::fs::remove_dir_all(&tmp);
     result
+}
+
+/// Checks the tarball against `sha`, unpacks it next to `dest`, and swaps it in only once it holds an app.
+fn place(tar: &Path, sha: &str, dest: &Path) -> Result<(), String> {
+    if sha256(tar).as_deref() != Some(sha) {
+        return Err("the download didn't match. Nothing was changed.".into());
+    }
+    let unpacked = dest.with_extension("new");
+    let _ = std::fs::remove_dir_all(&unpacked);
+    std::fs::create_dir_all(&unpacked).map_err(|e| e.to_string())?;
+    let x = cmd("tar").arg("-xzf").arg(tar).arg("-C").arg(&unpacked).status().map_err(|e| e.to_string())?;
+    if !x.success() || find_app(&unpacked, 2).is_none() {
+        let _ = std::fs::remove_dir_all(&unpacked);
+        return Err("its files couldn't be unpacked. Nothing was changed.".into());
+    }
+    let _ = std::fs::remove_dir_all(dest);
+    std::fs::rename(&unpacked, dest).or_else(|_| copy_dir(&unpacked, dest).map_err(|e| e.to_string()))?;
+    let _ = std::fs::remove_dir_all(&unpacked);
+    Ok(())
 }
 
 fn copy_dir(from: &Path, to: &Path) -> std::io::Result<()> {
@@ -243,6 +249,27 @@ mod tests {
         std::fs::create_dir_all(app.parent().unwrap()).unwrap();
         if cfg!(windows) { std::fs::write(&app, b"").unwrap() } else { std::fs::create_dir_all(&app).unwrap() }
         assert_eq!(find_app(&d, 2), Some(app));
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn places_a_checked_bundle_and_refuses_a_wrong_one() {
+        let d = std::env::temp_dir().join(format!("istash-addon-place-{}", std::process::id()));
+        let src = d.join("src");
+        let app = if cfg!(windows) { "Demo/demo.exe" } else { "Demo.app/Contents/MacOS/demo" };
+        std::fs::create_dir_all(src.join(app).parent().unwrap()).unwrap();
+        std::fs::write(src.join(app), b"x").unwrap();
+        let tar = d.join("demo.tar.gz");
+        assert!(cmd("tar").arg("-czf").arg(&tar).arg("-C").arg(&src).arg(app.split('/').next().unwrap()).status().unwrap().success());
+        let sha = sha256(&tar).unwrap();
+        let dest = d.join("addons").join("demo");
+        std::fs::create_dir_all(dest.parent().unwrap()).unwrap();
+        assert!(place(&tar, &"0".repeat(64), &dest).is_err());
+        assert!(!dest.exists(), "a wrong hash changes nothing");
+        place(&tar, &sha, &dest).unwrap();
+        assert!(find_app(&dest, 2).is_some());
+        place(&tar, &sha, &dest).unwrap(); // updating over an installed copy
+        assert!(dest.join(app).exists() && !dest.with_extension("new").exists());
         let _ = std::fs::remove_dir_all(&d);
     }
 
