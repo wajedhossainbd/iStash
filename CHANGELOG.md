@@ -6,7 +6,7 @@ updates installed copies through the app itself.
 ## Unreleased
 
 ### Added
-- **Switch 0.0.4**, now also on Windows (WinStash), with copy and paste to and from Windows. Its page has an on/off switch for copy and paste between devices,
+- **Switch 0.0.5**, now also on Windows (WinStash), with copy and paste to and from Windows. Files can be sent from the computer being controlled too. Its page has an on/off switch for copy and paste between devices,
   which iStash remembers, and shows progress while files are sent or received.
 
 ### Changed
