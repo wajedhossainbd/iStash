@@ -24,12 +24,12 @@ session worktrees under `.claude/worktrees/` hold nothing unmerged and can be re
 
 - New **Add-ons** page in iStash/WinStash: phone unlock (moved from Settings) plus View, Switch and Remote. How add-ons
   are installed (prebuilt bundle on the add-on's release here, pinned SHA-256, user folder, no admin):
-  [`docs/ADDONS.md`](docs/ADDONS.md), code in `app/src-tauri/src/addons.rs`. No add-on bundle is pinned yet, so they
-  show "Coming soon".
+  [`docs/ADDONS.md`](docs/ADDONS.md), code in `app/src-tauri/src/addons.rs`. Switch 0.0.1 for Mac is pinned (signed, on the
+  `iswitch` release); View and Remote show "Coming soon" until their bundles are published.
 - Same PR pins **Fingit 1.1.2 for Mac** (signed, on the `fingit` release, sha 4ccf9829...): fingitd presses again
   until the lock screen takes the unlock (a sleeping display swallowed the first key press), and logs times.
 - PR #17 adds `.github/workflows/sign-addon.yml` (owner merges: workflows).
-- Waiting on: the owner's yes to merge #16/#17 and to create public `iswitch` / `iview` releases. iSwitch's Mac bundle
+- Owner approved (16 Dec): merging #16/#17 and public `iswitch` / `iview` releases (not marked Latest). iSwitch's Mac bundle
   0.0.1 is ready (iSwitch #29, sha of the unsigned file 64b4c92f...); iView's is being built. After a bundle is
   signed, put its file name and sha in `ADDONS` in `addons.rs`.
 - Not tested: a real add-on install (nothing published) and WinStash on the laptop (offline all day). The Windows
