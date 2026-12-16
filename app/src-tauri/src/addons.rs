@@ -7,6 +7,7 @@
 use serde_json::{json, Value};
 use std::path::{Path, PathBuf};
 use std::process::Command;
+use std::sync::Mutex;
 
 #[cfg(windows)]
 use crate::win::cmd;
@@ -25,6 +26,8 @@ struct Addon {
     version: &'static str,
     mac: (&'static str, &'static str),
     win: (&'static str, &'static str),
+    /// A program next to the app that shares this computer (iView's `iview`); empty when there is none.
+    host: &'static str,
 }
 
 /// Bump a bundle by changing its file name and hash together; each version keeps its own file name.
@@ -36,6 +39,7 @@ const ADDONS: &[Addon] = &[
         version: "",
         mac: ("", ""),
         win: ("", ""),
+        host: "iview",
     },
     Addon {
         id: "iswitch",
@@ -44,6 +48,7 @@ const ADDONS: &[Addon] = &[
         version: "0.0.1",
         mac: ("iswitch-macos-0.0.1.tar.gz", "e32369d02c086f9c8674359957e8b061a108f8744862f6cb463830d3ae3b30c1"),
         win: ("", ""),
+        host: "",
     },
     Addon {
         id: "iremote",
@@ -52,6 +57,7 @@ const ADDONS: &[Addon] = &[
         version: "",
         mac: ("", ""),
         win: ("", ""),
+        host: "",
     },
 ];
 
@@ -72,8 +78,10 @@ pub fn addons_status() -> Value {
             .map(|a| {
                 let app = installed_app(a.id);
                 let running = app.as_deref().is_some_and(is_running);
+                let host = app.as_deref().and_then(|p| host_path(a, p));
                 json!({ "id": a.id, "name": a.name, "blurb": a.blurb, "version": a.version,
-                    "available": !bundle(a).1.is_empty(), "installed": app.is_some(), "running": running })
+                    "available": !bundle(a).1.is_empty(), "installed": app.is_some(), "running": running,
+                    "canShare": host.is_some(), "share": host.map(|_| share_state(a.id)) })
             })
             .collect(),
     )
@@ -86,7 +94,17 @@ pub fn addon_action(id: String, action: String) -> Result<(), String> {
     match action.as_str() {
         "install" => install(a),
         "open" => open(&installed_app(a.id).ok_or(format!("{} isn't installed.", a.name))?),
+        "share" => {
+            let app = installed_app(a.id).ok_or(format!("{} isn't installed.", a.name))?;
+            share_start(a.id, &host_path(a, &app).ok_or("This add-on can't share this computer.")?)
+        }
+        "unshare" => {
+            share_stop(a.id);
+            Ok(())
+        }
+        "pair-yes" | "pair-no" => share_answer(a.id, action == "pair-yes"),
         "remove" => {
+            share_stop(a.id);
             if let Some(app) = installed_app(a.id) {
                 quit(&app);
             }
@@ -143,6 +161,7 @@ fn install(a: &Addon) -> Result<(), String> {
         if !got.success() {
             return Err(format!("{} couldn't be downloaded. Nothing was changed.", a.name));
         }
+        share_stop(a.id);
         if let Some(app) = installed_app(a.id) {
             quit(&app); // an open old copy is quit first so its files can be replaced
         }
@@ -169,6 +188,103 @@ fn place(tar: &Path, sha: &str, dest: &Path) -> Result<(), String> {
     std::fs::rename(&unpacked, dest).or_else(|_| copy_dir(&unpacked, dest).map_err(|e| e.to_string()))?;
     let _ = std::fs::remove_dir_all(&unpacked);
     Ok(())
+}
+
+/// The sharing program inside the app: next to the main program on a Mac, next to the exe on Windows.
+fn host_path(a: &Addon, app: &Path) -> Option<PathBuf> {
+    if a.host.is_empty() {
+        return None;
+    }
+    let p = if cfg!(windows) {
+        app.parent()?.join(format!("{}.exe", a.host))
+    } else {
+        app.join("Contents").join("MacOS").join(a.host)
+    };
+    p.is_file().then_some(p)
+}
+
+/// A running sharing program: iStash reads its output for the link and pairing requests, and answers those on its
+/// input, the way its Terminal user would. shortcut: parses iView's printed lines; switch to a JSON event output
+/// when iView offers one.
+struct Share {
+    child: std::process::Child,
+    state: std::sync::Arc<Mutex<Value>>,
+}
+
+static SHARES: Mutex<Vec<(&'static str, Share)>> = Mutex::new(Vec::new());
+
+fn share_state(id: &str) -> Value {
+    let mut shares = SHARES.lock().unwrap();
+    if let Some(i) = shares.iter_mut().position(|(sid, sh)| *sid == id && sh.child.try_wait().is_ok_and(|e| e.is_none())) {
+        let mut v = shares[i].1.state.lock().unwrap().clone();
+        v["on"] = json!(true);
+        return v;
+    }
+    shares.retain(|(sid, _)| *sid != id); // ended on its own
+    json!({ "on": false })
+}
+
+fn share_start(id: &str, host: &Path) -> Result<(), String> {
+    let id = ADDONS.iter().find(|a| a.id == id).map(|a| a.id).ok_or("Unknown add-on.")?;
+    if share_state(id)["on"] == true {
+        return Ok(());
+    }
+    let mut child = cmd(&host.to_string_lossy())
+        .stdin(std::process::Stdio::piped())
+        .stdout(std::process::Stdio::piped())
+        .stderr(std::process::Stdio::piped())
+        .spawn()
+        .map_err(|e| format!("Couldn't start sharing: {e}"))?;
+    let state = std::sync::Arc::new(Mutex::new(json!({})));
+    for out in [child.stdout.take().map(|o| Box::new(o) as Box<dyn std::io::Read + Send>),
+                child.stderr.take().map(|e| Box::new(e) as Box<dyn std::io::Read + Send>)].into_iter().flatten() {
+        let st = state.clone();
+        std::thread::spawn(move || {
+            for line in std::io::BufRead::lines(std::io::BufReader::new(out)).map_while(Result::ok) {
+                read_host_line(&mut st.lock().unwrap(), &line);
+            }
+        });
+    }
+    SHARES.lock().unwrap().push((id, Share { child, state }));
+    Ok(())
+}
+
+fn share_stop(id: &str) {
+    let mut shares = SHARES.lock().unwrap();
+    for (_, sh) in shares.iter_mut().filter(|(sid, _)| *sid == id) {
+        let _ = sh.child.kill();
+        let _ = sh.child.wait();
+    }
+    shares.retain(|(sid, _)| *sid != id);
+}
+
+fn share_answer(id: &str, yes: bool) -> Result<(), String> {
+    use std::io::Write;
+    let mut shares = SHARES.lock().unwrap();
+    let sh = shares.iter_mut().find(|(sid, _)| *sid == id).map(|(_, s)| s).ok_or("Sharing isn't on.")?;
+    let stdin = sh.child.stdin.as_mut().ok_or("Sharing can't be answered.")?;
+    stdin.write_all(if yes { b"y\n" } else { b"n\n" }).map_err(|e| e.to_string())?;
+    sh.state.lock().unwrap()["ask"] = Value::Null;
+    Ok(())
+}
+
+/// Keeps what the page shows from the host's output: its link, a pairing question or code, and the last event.
+fn read_host_line(st: &mut Value, line: &str) {
+    let quoted = |l: &str| l.split('"').nth(1).map(str::to_string);
+    let word_after = |l: &str, key: &str| l.split(key).nth(1).and_then(|r| r.split_whitespace().next()).map(|w| w.trim_end_matches(['?', '.']).to_string());
+    if let Some(url) = line.split("Open on another device: ").nth(1) {
+        st["url"] = json!(url.trim());
+    } else if line.contains("wants to pair") {
+        st["ask"] = json!({ "name": quoted(line), "code": word_after(line, "Does it show") });
+    } else if line.starts_with("Pairing code for") {
+        st["code"] = json!({ "name": quoted(line), "code": line.rsplit(": ").next().map(str::trim) });
+    } else if line.starts_with("Paired: ") || line == "Accepted." || line == "Declined." {
+        st["ask"] = Value::Null;
+        st["code"] = Value::Null;
+        st["last"] = json!(line.trim());
+    } else if line.ends_with(" is watching") || line.ends_with(" left") || line.starts_with("Too many wrong codes") {
+        st["last"] = json!(line.trim());
+    }
 }
 
 fn copy_dir(from: &Path, to: &Path) -> std::io::Result<()> {
@@ -271,6 +387,38 @@ mod tests {
         place(&tar, &sha, &dest).unwrap(); // updating over an installed copy
         assert!(dest.join(app).exists() && !dest.with_extension("new").exists());
         let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn reads_the_view_host_output() {
+        let mut st = json!({});
+        read_host_line(&mut st, "iView: 1 display(s) (1920x1080). Open on another device: https://192.168.0.122:47900/");
+        assert_eq!(st["url"], "https://192.168.0.122:47900/");
+        read_host_line(&mut st, "The app on \"WAJED\" wants to pair. Does it show 482913? Type y and Enter to accept, n to decline.");
+        assert_eq!(st["ask"], json!({ "name": "WAJED", "code": "482913" }));
+        read_host_line(&mut st, "Pairing code for \"Pixel 7\": 118204");
+        assert_eq!(st["code"]["code"], "118204");
+        read_host_line(&mut st, "Paired: WAJED (id ab12)");
+        assert!(st["ask"].is_null() && st["code"].is_null());
+        read_host_line(&mut st, "WAJED is watching");
+        assert_eq!(st["last"], "WAJED is watching");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn runs_a_host_and_answers_its_pairing_question() {
+        use std::os::unix::fs::PermissionsExt;
+        let script = std::env::temp_dir().join(format!("istash-fake-host-{}", std::process::id()));
+        std::fs::write(&script, "#!/bin/sh\necho 'iView: 1 display(s) (1x1). Open on another device: https://h:1/'\necho 'The app on \"P\" wants to pair. Does it show 123456? Type y'\nread a; [ \"$a\" = y ] && echo Accepted.\nsleep 30\n").unwrap();
+        std::fs::set_permissions(&script, std::fs::Permissions::from_mode(0o755)).unwrap();
+        share_start("iview", &script).unwrap();
+        let wait = |f: &dyn Fn(&Value) -> bool| (0..50).any(|_| { std::thread::sleep(std::time::Duration::from_millis(50)); f(&share_state("iview")) });
+        assert!(wait(&|v| v["ask"]["code"] == "123456" && v["url"] == "https://h:1/"));
+        share_answer("iview", true).unwrap();
+        assert!(wait(&|v| v["last"] == "Accepted."));
+        share_stop("iview");
+        assert_eq!(share_state("iview")["on"], false);
+        let _ = std::fs::remove_file(&script);
     }
 
     #[test]
