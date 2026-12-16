@@ -5,6 +5,11 @@ updates installed copies through the app itself.
 
 ## Unreleased
 
+### Added
+- **Add-ons page.** Phone unlock moves here from Settings, next to View (use another device as a monitor),
+  Switch (one mouse and keyboard, files and copy/paste across devices) and Remote (control a computer from anywhere).
+  Each installs as its own app, checked against iStash's release first; the ones still being built show "Coming soon".
+
 ### Changed
 - **WinStash Phone unlock unlocks without a key press.** Fingit for Windows 1.1.1 signs in as soon as the phone's
   unlock arrives, and setup turns off the Windows lock-screen picture so the sign-in screen is ready (Remove puts it

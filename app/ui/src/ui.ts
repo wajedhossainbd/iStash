@@ -52,6 +52,7 @@ const P: Record<string, string> = {
   sidebar: '<rect x="2" y="2.5" width="12" height="11" rx="1.5"/><path d="M10.5 2.5v11"/>',
   fan: '<circle cx="8" cy="8" r="1.4"/><path d="M8 6.6C7.4 4.6 7.8 2.6 9.6 2.4c1.6-.2 1.8 2 .2 3.4M9.4 8.2c2-.6 4-.2 4.2 1.6.2 1.6-2 1.8-3.4.2M7.6 9.4c.6 2 .2 4-1.6 4.2-1.6.2-1.8-2-.2-3.4M6.6 7.8c-2 .6-4 .2-4.2-1.6-.2-1.6 2-1.8 3.4-.2"/>',
   camera: '<path d="M2 5.5A1.5 1.5 0 0 1 3.5 4h1.2l1-1.5h4.6l1 1.5h1.2A1.5 1.5 0 0 1 14 5.5v6a1.5 1.5 0 0 1-1.5 1.5h-9A1.5 1.5 0 0 1 2 11.5z"/><circle cx="8" cy="8.3" r="2.4"/>',
+  addons: '<rect x="2.5" y="2.5" width="4.5" height="4.5" rx="1"/><rect x="9" y="2.5" width="4.5" height="4.5" rx="1"/><rect x="2.5" y="9" width="4.5" height="4.5" rx="1"/><path d="M11.25 9.25v4M9.25 11.25h4"/>',
   target: '<circle cx="8" cy="8" r="5.5"/><circle cx="8" cy="8" r="2"/>',
 };
 export const icon = (name: string, cls = '') =>
