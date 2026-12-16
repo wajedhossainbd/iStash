@@ -12,13 +12,29 @@ identifier still use the old name on purpose; see "Names that must not change" b
 |---|---|
 | Rust engine (`crates/stowaway-core`, `crates/stowaway-cli`) | Done for v0.1: scan, rules, mover with journal and crash recovery, drives, eject guard, metrics, forecast. Hardened with fault-injection tests (T16). |
 | App (`app/`, Tauri 2) | Shipping. Overview, Offload, Drives (cable map and per-drive pages), Memory (apps by memory and CPU, Focus), Internet (speed test), Clean, Settings, menu-bar panel (with fan control and app shortcuts), edge widget, notch island, camera window. Runs the engine itself; there is no separate login agent yet. |
-| Releases | Published automatically from `main`. Latest: **0.1.45** (signed Fingit 1.1.1 for Mac; 0.1.40 WinStash Phone unlock; 0.1.38 pairing inside iStash; 0.1.30 Phone unlock with Fingit; 0.1.27 added Record now for older moves; 0.1.25 added Check and apps' own storage settings; 0.1.20 is the first signed with the iStash certificate). Release numbers follow workflow runs, so pull-request checks skip numbers (no 0.1.23 or 0.1.24). Installed copies update themselves. |
+| Releases | Published automatically from `main`. Latest: **0.1.48** (WinStash Fingit for Windows 1.1.1); before that **0.1.45** (signed Fingit 1.1.1 for Mac; 0.1.40 WinStash Phone unlock; 0.1.38 pairing inside iStash; 0.1.30 Phone unlock with Fingit; 0.1.27 added Record now for older moves; 0.1.25 added Check and apps' own storage settings; 0.1.20 is the first signed with the iStash certificate). Release numbers follow workflow runs, so pull-request checks skip numbers (no 0.1.23 or 0.1.24). Installed copies update themselves. |
 | Repository | [`wajedhossainbd/iStash`](https://github.com/wajedhossainbd/iStash), public, GPL 3.0. `main` is protected against force-pushes and deletion (owner included); normal pushes are allowed. |
 | Owner's Mac | iStash 0.1.45 in `/Applications/iStash.app`, Fingit 1.1.1 (signed fingitd, Accessibility granted, S9 paired), fan helper installed, Open at login on. 28 folders live on "Mac 1TB SSD" and "Mac 500 SSD": 5 moved by iStash, the rest linked by hand before it existed. |
 
 Branches: only `main`. Pull requests 1–4 are merged; 5 was closed as a duplicate of Record now (0.1.27). Old
 session worktrees under `.claude/worktrees/` hold nothing unmerged and can be removed. Start new work on a branch from
 `main`.
+
+## Add-ons page (16 Dec 2026, PR #16, not merged)
+
+- New **Add-ons** page in iStash/WinStash: phone unlock (moved from Settings) plus View, Switch and Remote. How add-ons
+  are installed (prebuilt bundle on the add-on's release here, pinned SHA-256, user folder, no admin):
+  [`docs/ADDONS.md`](docs/ADDONS.md), code in `app/src-tauri/src/addons.rs`. No add-on bundle is pinned yet, so they
+  show "Coming soon".
+- Same PR pins **Fingit 1.1.2 for Mac** (signed, on the `fingit` release, sha 4ccf9829...): fingitd presses again
+  until the lock screen takes the unlock (a sleeping display swallowed the first key press), and logs times.
+- PR #17 adds `.github/workflows/sign-addon.yml` (owner merges: workflows).
+- Waiting on: the owner's yes to merge #16/#17 and to create public `iswitch` / `iview` releases. iSwitch's Mac bundle
+  0.0.1 is ready (iSwitch #29, sha of the unsigned file 64b4c92f...); iView's is being built. After a bundle is
+  signed, put its file name and sha in `ADDONS` in `addons.rs`.
+- Not tested: a real add-on install (nothing published) and WinStash on the laptop (offline all day). The Windows
+  Fingit fix from 0.1.48 still needs a repeat test.
+- Plan for the whole family (owner-facing): a private Claude doc "iStash add-ons plan: Fingit, View, Switch, Remote".
 
 ## Phone unlock (Fingit), since 0.1.30; pairing in iStash since 0.1.38
 
