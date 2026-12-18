@@ -157,7 +157,7 @@ export interface State {
     /** canShare: this add-on can share this computer (View); share: that sharing's link, pairing question or code. */
     canShare?: boolean; share?: { on: boolean; url?: string; ask?: { name: string; code: string } | null; code?: { name: string; code: string } | null; last?: string;
       /** Switch's engine: this computer's name, its devices, and whether the mouse is on another device. */
-      name?: string; remote?: boolean; clipboard?: boolean; progress?: { direction: 'send' | 'receive'; name: string; done: number; total: number } | null; devices?: { id: string; name: string; os: string | null; trusted: boolean; online: boolean; side: 'left' | 'right' | 'above' | 'below'; controlling: boolean; controlledBy: boolean }[] } | null }[];
+      name?: string; remote?: boolean; clipboard?: boolean; progress?: { direction: 'send' | 'receive'; name: string; done: number; total: number } | null; devices?: { id: string; name: string; os: string | null; trusted: boolean; online: boolean; side: 'left' | 'right' | 'above' | 'below'; place?: { side: 'left' | 'right' | 'above' | 'below'; of: string }; controlling: boolean; active?: boolean; controlledBy: boolean }[]; active?: string | null } | null }[];
   addonBusy?: string | null;
   addonError?: string | null;
   fingit?: { installed: boolean; running: boolean; canPair: boolean; signed?: boolean; apkQr: string };
@@ -525,9 +525,9 @@ export function createMock(scenario: Scenario = 'normal', onboarded = scenario !
         { id: 'p7', name: 'Pixel 7', os: 'Android', trusted: false, online: true, side: 'right', controlling: false, controlledBy: false }] };
       else if (action === 'share') a.share = { on: true, url: 'https://192.168.0.122:47900/', ask: { name: 'WAJED', code: '482913' } };
       else if (action === 'send') { const c = arg as Record<string, string>, d = a.share?.devices ?? [];
-        if (c.connect) { d.forEach((x) => { x.controlling = x.id === c.connect; }); a.share!.remote = true; }
-        if (c.disconnect) { d.forEach((x) => { x.controlling = false; }); a.share!.remote = false; }
-        if (c.set_side) d.find((x) => x.id === c.set_side)!.side = c.side as 'left';
+        if (c.connect) { const x = d.find((x) => x.id === c.connect)!; x.controlling = true; d.forEach((y) => { y.active = y === x; }); a.share!.active = x.id; a.share!.remote = true; }
+        if (c.disconnect) { d.forEach((x) => { if (c.disconnect === true as unknown || x.id === c.disconnect) x.controlling = x.active = false; }); if (!d.some((x) => x.controlling)) { a.share!.active = null; a.share!.remote = false; } }
+        if (c.place) d.find((x) => x.id === c.place)!.place = { side: c.side as 'left', of: c.of };
         if ('clipboard' in c) a.share!.clipboard = c.clipboard as unknown as boolean; }
       else if (action === 'send-files') a.share = { ...a.share!, progress: { direction: 'send', name: '/Users/me/Movies/trip.mov', done: 420e6, total: 1.2e9 } };
       else if (action === 'unshare') a.share = { on: false };
