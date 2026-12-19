@@ -225,7 +225,7 @@ const actions: Record<string, (id: string) => unknown> = {
   // Switch: data-id is "<device id>"; the engine is always iswitch.
   'switch-refresh': () => api.addon('iswitch', 'send', { refresh: true }),
   'switch-connect': (id) => api.addon('iswitch', 'send', { connect: id }),
-  'switch-disconnect': () => api.addon('iswitch', 'send', { disconnect: true }),
+  'switch-disconnect': (id) => api.addon('iswitch', 'send', { disconnect: id }),
   'switch-forget': (id) => api.addon('iswitch', 'send', { forget: id }),
   'switch-send-files': () => api.addon('iswitch', 'send-files'),
   'switch-clipboard': (on) => api.addon('iswitch', 'send', { clipboard: on === 'on' }),
@@ -272,7 +272,7 @@ document.addEventListener('change', async (e) => {
   const el = e.target as HTMLInputElement, a = el.dataset.action, id = el.dataset.id!;
   if (a === 'setting') await api.set(id as 'login', el.checked);
   else if (a === 'setting-select') await api.set('warnAt', +el.value);
-  else if (a === 'switch-side') await api.addon('iswitch', 'send', { set_side: id, side: el.value });
+  else if (a === 'switch-place') await api.addon('iswitch', 'send', { place: id, side: (document.getElementById(`side-${id}`) as HTMLSelectElement).value, of: (document.getElementById(`of-${id}`) as HTMLSelectElement).value });
   else if (a === 'pick-drive') ui.onboardDrive = id;
   else if (a === 'speed-server') await api.setSpeedServer(el.value);
 

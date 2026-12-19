@@ -47,9 +47,9 @@ const ADDONS: &[Addon] = &[
         id: "iswitch",
         name: "Switch",
         blurb: "One mouse and keyboard for all your devices. Drag files and copy and paste between them.",
-        version: "0.0.5",
-        mac: ("iswitch-macos-0.0.5.tar.gz", "c30b527dac66a31ac14f1e115e90f693a6d4ef710cea68fb969bdc2672c2b892"),
-        win: ("iswitch-windows-0.0.5.tar.gz", "b37b24f70cd6b5a634c917d68e91edd3a9044820a7c16d59de8cba6e5f0afe54"),
+        version: "0.0.6",
+        mac: ("iswitch-macos-0.0.6.tar.gz", "39d361457bc970f2e73c018ebcf0618d61f802c58b4ff20d345c1912a9aa15ce"),
+        win: ("iswitch-windows-0.0.6.tar.gz", "1fbab8e925571570230de971401852141a0d15e853291ecc0e4b1be8b278e7e8"),
         host: "iswitch-engine",
     },
     Addon {
@@ -342,7 +342,7 @@ fn pick_files() -> Result<Vec<String>, String> {
 /// Passes one of the page's commands to Switch's engine; only the commands it documents are let through.
 fn engine_send(id: &str, cmd: &Value) -> Result<(), String> {
     use std::io::Write;
-    const KNOWN: &[&str] = &["refresh", "connect", "connect_addr", "disconnect", "forget", "set_side", "side", "send_files", "clipboard"];
+    const KNOWN: &[&str] = &["refresh", "connect", "connect_addr", "disconnect", "forget", "set_side", "place", "side", "of", "send_files", "clipboard"];
     let ok = cmd.as_object().is_some_and(|o| !o.is_empty() && o.keys().all(|k| KNOWN.contains(&k.as_str())));
     if !ok {
         return Err("Unknown command.".into());
@@ -370,7 +370,10 @@ fn load_prefs(id: &str) -> Value {
 fn read_switch_line(st: &mut Value, e: &Value) {
     match e["type"].as_str().unwrap_or("") {
         "ready" => st["name"] = e["name"].clone(),
-        "devices" => st["devices"] = e["devices"].clone(),
+        "devices" => {
+            st["devices"] = e["devices"].clone();
+            st["active"] = e["active"].clone();
+        }
         "pair" => st["ask"] = json!({ "name": e["name"], "code": e["code"] }),
         "remote" => st["remote"] = e["on"].clone(),
         "notice" => st["last"] = e["text"].clone(),
@@ -570,7 +573,8 @@ sleep 30
     fn reads_switch_engine_events_and_filters_commands() {
         let mut st = json!({});
         read_host_line(&mut st, r#"{"type":"ready","name":"Mac mini"}"#);
-        read_host_line(&mut st, r#"{"type":"devices","devices":[{"id":"a","name":"WAJED","os":"Windows","trusted":true,"online":true,"side":"left","controlling":false,"controlledBy":false}]}"#);
+        read_host_line(&mut st, r#"{"type":"devices","devices":[{"id":"a","name":"WAJED","os":"Windows","trusted":true,"online":true,"side":"left","place":{"side":"left","of":"self"},"controlling":true,"active":true,"controlledBy":false}],"active":"a"}"#);
+        assert_eq!((st["active"].as_str(), st["devices"][0]["place"]["of"].as_str()), (Some("a"), Some("self")));
         read_host_line(&mut st, r#"{"type":"pair","code":"123456","name":"WAJED"}"#);
         assert_eq!((st["name"].as_str(), st["devices"][0]["side"].as_str(), st["ask"]["code"].as_str()), (Some("Mac mini"), Some("left"), Some("123456")));
         assert!(st["ask"]["id"].is_null(), "Switch's answer is {{\"pair\": bool}}");
@@ -581,6 +585,7 @@ sleep 30
         assert!(engine_send("iswitch", &json!({ "rm": "-rf" })).is_err());
         assert!(engine_send("iswitch", &json!({})).is_err());
         assert_eq!(engine_send("iswitch", &json!({ "refresh": true })).unwrap_err(), "It isn't on.");
+        assert_eq!(engine_send("iswitch", &json!({ "place": "a", "side": "above", "of": "b" })).unwrap_err(), "It isn't on.");
     }
 
     #[test]
