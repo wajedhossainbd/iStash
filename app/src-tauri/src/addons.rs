@@ -36,11 +36,11 @@ const ADDONS: &[Addon] = &[
         id: "iview",
         name: "View",
         blurb: "Use another computer, tablet or phone as a monitor for this one, or mirror a screen to it.",
-        version: "0.1.2",
-        mac: ("iview-macos-0.1.2.tar.gz", "7cc20b6f012e9d1b5eb508af555ff15f063bdd8b41858e794557e6639bbf60cc"),
+        version: "0.1.3",
+        mac: ("iview-macos-0.1.3.tar.gz", "cf68a004bb1713aa8cf782e7bd0df9598d3c5b4998fd0a2b72aeb65b05523ddd"),
         // Windows has no code signing yet; the SHA-256 pin is the check. iview-app.exe sorts before iview.exe, so
         // it is the app that Open starts.
-        win: ("iview-windows-0.1.2.tar.gz", "4acb31e79047d4e25cbddc024b1d48ce4f83795ccfff01ac1d6413e386590e6f"),
+        win: ("iview-windows-0.1.3.tar.gz", "8e68117ba7846ef7e014e35f1479918c00217585022f87a8348ce00702c4adaa"),
         host: "iview",
     },
     Addon {
@@ -387,13 +387,7 @@ fn read_switch_line(st: &mut Value, e: &Value) {
 
 /// Keeps what the page shows from the host's JSON events: its link, a pairing question or code, and the last event.
 fn read_host_line(st: &mut Value, line: &str) {
-    let Ok(e) = serde_json::from_str::<Value>(line) else {
-        // The View host prints this on stderr and exits when its ports are taken (os error 48 on Mac, 10048 on Windows).
-        if line.contains("Address already in use") || line.contains("os error 10048") {
-            st["last"] = json!("Another copy of View is already sharing this screen. Close the iView window and try again.");
-        }
-        return;
-    };
+    let Ok(e) = serde_json::from_str::<Value>(line) else { return };
     if e.get("type").is_some() {
         return read_switch_line(st, &e);
     }
@@ -409,6 +403,8 @@ fn read_host_line(st: &mut Value, line: &str) {
         "watching" => st["last"] = json!(format!("{name} is watching")),
         "left" => st["last"] = json!(format!("{name} left")),
         "pairing_locked" => st["last"] = json!("Too many wrong codes: pairing is off until sharing restarts."),
+        // in_use: its ports are taken, usually by the iView window, which shares its own screen while open.
+        "problem" if e["in_use"] == true => st["last"] = json!("Another copy of View is already sharing this screen. Close the iView window and try again."),
         "problem" => st["last"] = e["message"].clone(),
         _ => {}
     }
@@ -543,7 +539,7 @@ mod tests {
         read_host_line(&mut st, "not json");
         read_host_line(&mut st, r#"{"event":"watching","id":"ab12","name":"WAJED"}"#);
         assert_eq!(st["last"], "WAJED is watching");
-        read_host_line(&mut st, "iView: could not start: Address already in use (os error 48)");
+        read_host_line(&mut st, r#"{"event":"problem","fatal":true,"in_use":true,"message":"could not start: Address already in use (os error 48)"}"#);
         assert!(st["last"].as_str().unwrap().starts_with("Another copy of View"));
     }
 
