@@ -54,7 +54,10 @@ session worktrees under `.claude/worktrees/` hold nothing unmerged and can be re
 - View 0.1.5 (branch `claude/feat/view-015`): the rebuilt one, Windows sha256 e5c22a08..., Mac unsigned a9bf4ea3.... An
   earlier 0.1.5 (ebc24a46..., 04484091...) must not ship. Tested through WinStash on the laptop: update from 0.1.4,
   restart, killing WinStash (its engine ends), and joining while the screen is still: 63-70 fps at 1080p afterwards,
-  nothing lost, 3-13 ms buffer. Both files are pinned; the owner approved merging PR #30.
+  nothing lost, 3-13 ms buffer. Released as 0.1.100 (PR #30, 23 Dec); the Mac and
+  the laptop run it with View 0.1.5 and Switch 0.0.8. PR #30 was merged before its Mac check had run (no runner);
+  the release job then ran the same checks and passed. Before merging, read each check's result: `gh pr checks`
+  exited 0 although one had failed. A signing or check job that gets no runner: start a new run, not a rerun.
   Not tested: Intel and NVIDIA cards.
 - GitHub's Mac runners were often busy for over 15 minutes on 22-23 Dec; rerun a job that never started.
 - Measured with View 0.1.3: laptop to Mac 35-40 fps at 1080p; the laptop's color conversion and encoder are the limit
