@@ -37,20 +37,20 @@ const ADDONS: &[Addon] = &[
         id: "iview",
         name: "View",
         blurb: "Use another computer, tablet or phone as a monitor for this one, or mirror a screen to it.",
-        version: "0.1.3",
-        mac: ("iview-macos-0.1.3.tar.gz", "cf68a004bb1713aa8cf782e7bd0df9598d3c5b4998fd0a2b72aeb65b05523ddd"),
+        version: "0.1.4",
+        mac: ("iview-macos-0.1.4.tar.gz", ""),
         // Windows has no code signing yet; the SHA-256 pin is the check. iview-app.exe sorts before iview.exe, so
         // it is the app that Open starts.
-        win: ("iview-windows-0.1.3.tar.gz", "8e68117ba7846ef7e014e35f1479918c00217585022f87a8348ce00702c4adaa"),
+        win: ("iview-windows-0.1.4.tar.gz", "31f7312ae1a2f669f871e412f0d22da024b1546181ec13fbbe03cbbd41c162f5"),
         host: "iview",
     },
     Addon {
         id: "iswitch",
         name: "Switch",
         blurb: "One mouse and keyboard for all your devices. Drag files and copy and paste between them.",
-        version: "0.0.7",
-        mac: ("iswitch-macos-0.0.7.tar.gz", "2442aa01cc8efb49f84c3c4b4366d605c1dfd308dddc65dbc921c9052907e1d3"),
-        win: ("iswitch-windows-0.0.7.tar.gz", "26823195653db7ac0c77738847c5d01e2ae9f64ea63333ea2e6a20135fb2bb97"),
+        version: "0.0.8",
+        mac: ("iswitch-macos-0.0.8.tar.gz", ""),
+        win: ("iswitch-windows-0.0.8.tar.gz", "e9243dd632b287d504f6b481923be02576b09a1219e37eca95951a379f280ffa"),
         host: "iswitch-engine",
     },
     Addon {
@@ -596,18 +596,23 @@ fn is_running(app: &Path) -> bool {
 }
 
 fn quit(app: &Path) {
+    let wait = || std::thread::sleep(std::time::Duration::from_millis(800));
     if cfg!(windows) {
+        // iView 0.1.4 and later close when asked this way, also from a window minimized at login, which taskkill
+        // can't close and breaks. Older ones only come to the front, and taskkill then closes them.
+        if app.ends_with("iview-app.exe") && is_running(app) {
+            let _ = cmd(&app.to_string_lossy()).arg("--quit").spawn();
+            wait();
+            if !is_running(app) {
+                return;
+            }
+        }
         let name = app.file_name().unwrap_or_default().to_string_lossy().to_string();
         let _ = cmd("taskkill").args(["/IM", &name]).status();
     } else {
         let _ = cmd("/usr/bin/pkill").arg("-f").arg(format!("{}/Contents/MacOS/", app.display())).status();
     }
-    std::thread::sleep(std::time::Duration::from_millis(800));
-    // A window minimized at login ignores taskkill, so iView 0.1.4 and later also close when asked this way.
-    if cfg!(windows) && app.ends_with("iview-app.exe") && is_running(app) {
-        let _ = cmd(&app.to_string_lossy()).arg("--quit").spawn();
-        std::thread::sleep(std::time::Duration::from_millis(800));
-    }
+    wait();
 }
 
 #[cfg(test)]
