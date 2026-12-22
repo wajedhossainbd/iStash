@@ -39,8 +39,10 @@ session worktrees under `.claude/worktrees/` hold nothing unmerged and can be re
 - After the update Switch came back on by itself on the laptop and linked to the Mac.
 - Why Switch and View lag from the laptop: the TV box advertises the home network (192.168.0.0/24) in Tailscale, and
   Windows prefers that route to its own Wi-Fi. Connecting to the Mac: p90 109-141 ms through it, 3-4 ms directly.
-  Fix in the engines (bind to the local interface's address): asked of the iSwitch and iView sessions. Quick fix:
-  `tailscale set --accept-routes=false` on the laptop, only with the owner's yes.
+  Fix in the engines (bind to the local interface's address): asked of the iSwitch and iView sessions. On the laptop
+  `tailscale set --accept-routes=false` is set since 23 Dec (owner's yes; undo with `=true`): now p90 3.4 ms, 0 of 150
+  over 40 ms. The first 108-141 ms figures were partly the test script (it was slow on the direct route too); a plain
+  ping, avg 60 ms before, is the fairer comparison.
 - `latest.json` lists only the Mac, so WinStash is updated with its installer.
 - Done: add-ons come back on after a restart or update (prefs in `addons/<id>-prefs.json`), Switch devices are
   reconnected, received files notify, a Public network is reported on Windows, two devices in one spot are pointed out.
