@@ -594,7 +594,7 @@ function addonPage(v: View, a: NonNullable<State['addons']>[number]) {
   const row = (title: string, note: string, control: string) => `<div class="row"><div>${title}${note ? `<small>${note}</small>` : ''}</div>${control}</div>`;
   const share = (a: NonNullable<State['addons']>[number]) => {
     const sh = a.share;
-    if (!sh?.on) return row(`Share this ${WIN ? 'PC' : 'Mac'}’s screen`, sh?.last ? esc(sh.last) : 'Lets your paired devices see this screen, or use it as a monitor.', button('Start sharing', 'addon-share', { id: a.id }));
+    if (!sh?.on) return row(`Share this ${WIN ? 'PC' : 'Mac'}’s screen`, sh?.last ? esc(sh.last) : `Lets your paired devices see this screen, or use it as a monitor. Stays on after a restart until you stop it.`, button('Start sharing', 'addon-share', { id: a.id }));
     return row('Sharing this screen', sh.url ? `Open on another device: <span class="mono">${esc(sh.url)}</span>` : 'Starting…', button('Stop sharing', 'addon-unshare', { id: a.id }))
       + (sh.ask ? row(`“${esc(sh.ask.name)}” wants to pair`, `Accept only if it shows <b class="mono">${esc(sh.ask.code)}</b>.`, `<div class="actions">${button('Accept', 'addon-pair-yes', { kind: 'primary', id: a.id })} ${button('Decline', 'addon-pair-no', { id: a.id })}</div>`) : '')
       + (sh.code ? row(`Pairing code for “${esc(sh.code.name)}”`, 'Type this code on that device.', `<span class="mono" style="font:var(--type-title)">${esc(sh.code.code)}</span>`) : '')
@@ -636,6 +636,7 @@ function switchPage(a: NonNullable<State['addons']>[number], row: (title: string
         sh?.clipboard === false ? button('Turn on', 'switch-clipboard', { id: 'on', label: 'Turn on copy and paste' }) : button('Turn off', 'switch-clipboard', { id: 'off', label: 'Turn off copy and paste' })) : ''}
       ${sh?.progress ? row(`${sh.progress.direction === 'send' ? 'Sending' : 'Receiving'} ${esc(sh.progress.name.split(/[\\/]/).pop() ?? '')}`, `${gb(sh.progress.done)} of ${gb(sh.progress.total)}`,
         `<progress max="${sh.progress.total}" value="${sh.progress.done}" aria-label="Transfer progress"></progress>`) : ''}
+      ${sh?.received ? row(esc(sh.received.paths.length === 1 ? sh.received.paths[0].split(/[\\/]/).pop()! : `${sh.received.paths.length} files`), `Received from ${esc(sh.received.from)}`, button(WIN ? 'Show in Explorer' : 'Show in Finder', 'switch-show-received')) : ''}
       ${sh?.last ? row('', esc(sh.last), '') : ''}
     </div></section>
     ${on ? `<section><h2>Devices</h2><div class="group">

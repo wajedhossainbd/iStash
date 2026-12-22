@@ -110,7 +110,7 @@ fn open_target(target: &str) -> Result<(), String> {
 
 /// External volumes as macOS reports them, read only: `diskutil info` on each mount in /Volumes. Never writes.
 #[cfg(windows)]
-#[tauri::command]
+#[tauri::command(async)]
 fn volumes() -> Vec<serde_json::Value> {
     win::drives::volumes()
 }
@@ -122,7 +122,7 @@ fn disk_io() -> std::collections::HashMap<String, [u64; 2]> {
 }
 
 #[cfg(not(windows))]
-#[tauri::command]
+#[tauri::command(async)]
 fn volumes() -> Vec<serde_json::Value> {
     let Ok(dir) = std::fs::read_dir("/Volumes") else { return vec![] };
     dir.flatten()
@@ -342,6 +342,7 @@ fn main() {
         .setup(|app| {
             mem::start();
             engine::start();
+            addons::resume();
             island::init(app.handle());
             away::start();
             stay::install(app.handle());

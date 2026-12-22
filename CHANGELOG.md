@@ -6,6 +6,9 @@ updates installed copies through the app itself.
 ## Unreleased
 
 ### Added
+- **Switch and View come back on by themselves** when iStash or WinStash starts again, or after an update, if they were
+  on. They stay off once you turn them off.
+- **Files received through Switch** show a notification, and the Switch page can show the last one in Finder or Explorer.
 - **View 0.1.3**: smoother picture on the same Wi-Fi (steady frame pacing, fewer full-frame refreshes, backs off
   when the network drops packets), and watching from away no longer gets stuck at "Connecting". The viewer window can
   also share its own screen; run either it or Share this screen in iStash, not both.

@@ -148,13 +148,14 @@ pub fn scan_home() -> Value {
     let (table, apps) = (procs::process_table(), procs::open_apps());
     let since: HashMap<PathBuf, u64> =
         Journal::for_home(&cat.home).moved().unwrap_or_default().into_iter().map(|e| (e.path, e.ts)).collect();
+    let bundle = crate::mem::bundles();
     let folders: Vec<Value> = items
         .iter()
         .filter(|i| !i.info && (i.moved || i.verdict != Verdict::Keep))
         .map(|i| {
             let users = procs::users_of(&cat, &i.path, &table, &apps);
             json!({
-                "path": i.path, "show": i.show, "app": i.app, "appPath": crate::mem::bundle(&i.app),
+                "path": i.path, "show": i.show, "app": i.app, "appPath": bundle(&i.app),
                 "verdict": if i.moved { "stowed" } else { verdict(i.verdict) }, "note": i.note, "how": i.steps, "size": i.size.unwrap_or(0),
                 "drive": i.drive, "since": since.get(&i.path).map(|t| t * 1000),
                 "running": !users.is_empty(), "users": procs::user_names(&cat, &i.path, &users, &apps),

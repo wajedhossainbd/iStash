@@ -100,13 +100,16 @@ pub fn addon_action(id: String, action: String, arg: Option<Value>) -> Result<()
         "install" => install(a),
         "open" => open(&installed_app(a.id).ok_or(format!("{} isn't installed.", a.name))?),
         "share" => {
-            let app = installed_app(a.id).ok_or(format!("{} isn't installed.", a.name))?;
-            share_start(a.id, &host_path(a, &app).ok_or("This add-on can't share this computer.")?)
+            turn_on(a)?;
+            save_pref(a.id, "on", json!(true));
+            Ok(())
         }
         "unshare" => {
+            save_pref(a.id, "on", json!(false));
             share_stop(a.id);
             Ok(())
         }
+        "show-received" => show_received(a.id),
         "pair-yes" | "pair-no" => share_answer(a.id, action == "pair-yes"),
         "send" => engine_send(a.id, &arg.unwrap_or(Value::Null)),
         "send-files" => {
@@ -121,10 +124,27 @@ pub fn addon_action(id: String, action: String, arg: Option<Value>) -> Result<()
             if let Some(app) = installed_app(a.id) {
                 quit(&app);
             }
-            std::fs::remove_dir_all(home(a.id)).map_err(|e| format!("{} couldn't be removed: {e}", a.name))
+            std::fs::remove_dir_all(home(a.id)).map_err(|e| format!("{} couldn't be removed: {e}", a.name))?;
+            let _ = std::fs::remove_file(prefs_file(a.id));
+            Ok(())
         }
         _ => Err("Unknown add-on action.".into()),
     }
+}
+
+fn turn_on(a: &Addon) -> Result<(), String> {
+    let app = installed_app(a.id).ok_or(format!("{} isn't installed.", a.name))?;
+    share_start(a.id, &host_path(a, &app).ok_or("This add-on can't share this computer.")?)
+}
+
+/// Turns on again what was on when iStash last quit, so devices stay reachable after a restart.
+pub fn resume() {
+    std::thread::spawn(|| {
+        settle();
+        for a in ADDONS.iter().filter(|a| load_prefs(a.id)["on"] == true && installed_app(a.id).is_some()) {
+            let _ = turn_on(a); // a failure shows as "off" on the add-on's page, where it can be tried again
+        }
+    });
 }
 
 /// Add-ons live inside iStash's own data, not among the user's apps: they are parts of iStash, not separate apps.
@@ -209,6 +229,9 @@ fn install(a: &Addon) -> Result<(), String> {
         }
         place(&tar, sha, &home(a.id)).map_err(|e| format!("{}: {e}", a.name))
     })();
+    if load_prefs(a.id)["on"] == true && share_state(a.id)["on"] != true && installed_app(a.id).is_some() {
+        let _ = turn_on(a); // an update stops the engine; it was on, so it comes back on
+    }
     let _ = std::fs::remove_dir_all(&tmp);
     result
 }
@@ -287,6 +310,9 @@ fn share_start(id: &str, host: &Path) -> Result<(), String> {
         std::thread::spawn(move || {
             for line in std::io::BufRead::lines(std::io::BufReader::new(out)).map_while(Result::ok) {
                 read_host_line(&mut st.lock().unwrap(), &line);
+                if let Some((title, body)) = received_note(&line) {
+                    crate::island::notify(&title, &body, "info");
+                }
             }
         });
     }
@@ -354,16 +380,50 @@ fn engine_send(id: &str, cmd: &Value) -> Result<(), String> {
     // Switches like {"clipboard": false} last only while the engine runs: remember them and send them on each start.
     if let Some(on) = cmd.get("clipboard") {
         sh.state.lock().unwrap()["clipboard"] = on.clone();
-        let mut prefs = load_prefs(id);
-        prefs["clipboard"] = on.clone();
-        let _ = std::fs::write(home(id).join("istash-prefs.json"), prefs.to_string());
+        save_pref(id, "clipboard", on.clone());
     }
     Ok(())
 }
 
-/// The engine switches the user set in iStash, kept next to the add-on.
+/// Beside the add-on's folder, not in it: an update replaces that folder.
+fn prefs_file(id: &str) -> PathBuf {
+    base().join(format!("{id}-prefs.json"))
+}
+
+fn save_pref(id: &str, key: &str, value: Value) {
+    let mut prefs = load_prefs(id);
+    prefs[key] = value;
+    let _ = std::fs::write(prefs_file(id), prefs.to_string());
+}
+
+/// Title and text of the notification for files that arrived through Switch.
+fn received_note(line: &str) -> Option<(String, String)> {
+    let e: Value = serde_json::from_str(line).ok()?;
+    let paths = e["paths"].as_array().filter(|p| e["type"] == "received" && !p.is_empty())?;
+    let title = match paths.as_slice() {
+        [one] => one.as_str()?.rsplit(['/', '\\']).next()?.to_string(),
+        many => format!("{} files", many.len()),
+    };
+    Some((title, format!("Received from {}", e["from"].as_str().unwrap_or("a device"))))
+}
+
+/// Shows the last received file in Finder or Explorer. The path comes from the engine's event, never from the page.
+fn show_received(id: &str) -> Result<(), String> {
+    let path = share_state(id)["received"]["paths"][0].as_str().map(PathBuf::from).filter(|p| p.is_absolute() && p.exists());
+    let path = path.ok_or("That file isn't there any more.")?;
+    #[cfg(windows)]
+    let r = {
+        use std::os::windows::process::CommandExt;
+        cmd("explorer.exe").raw_arg(format!("/select,\"{}\"", path.display())).spawn()
+    };
+    #[cfg(not(windows))]
+    let r = cmd("/usr/bin/open").arg("-R").arg(&path).spawn();
+    r.map(drop).map_err(|e| format!("Couldn't show it: {e}"))
+}
+
+/// What the user set for this add-on in iStash: "on", and Switch's "clipboard". Up to 0.1.83 it sat in the add-on's folder.
 fn load_prefs(id: &str) -> Value {
-    std::fs::read_to_string(home(id).join("istash-prefs.json")).ok().and_then(|t| serde_json::from_str(&t).ok()).unwrap_or(json!({}))
+    std::fs::read_to_string(prefs_file(id)).or_else(|_| std::fs::read_to_string(home(id).join("istash-prefs.json"))).ok().and_then(|t| serde_json::from_str(&t).ok()).unwrap_or(json!({}))
 }
 
 /// Keeps what the page shows from Switch's engine events (keyed "type"): devices, a pairing code, and notices.
@@ -377,6 +437,7 @@ fn read_switch_line(st: &mut Value, e: &Value) {
         "pair" => st["ask"] = json!({ "name": e["name"], "code": e["code"] }),
         "remote" => st["remote"] = e["on"].clone(),
         "notice" => st["last"] = e["text"].clone(),
+        "received" => st["received"] = json!({ "from": e["from"], "paths": e["paths"] }),
         "sent" => st["last"] = json!(format!("Sent {} file(s).", e["files"])),
         "progress" => {
             st["progress"] = json!({ "direction": e["direction"], "name": e["name"], "done": e["done"], "total": e["total"] });
@@ -453,9 +514,8 @@ fn open(app: &Path) -> Result<(), String> {
 /// Matches the app's own executable path, so a same-named app elsewhere doesn't count.
 fn is_running(app: &Path) -> bool {
     if cfg!(windows) {
-        let name = app.file_name().unwrap_or_default().to_string_lossy().to_string();
-        cmd("tasklist").args(["/FI", &format!("IMAGENAME eq {name}"), "/NH"]).output()
-            .is_ok_and(|o| String::from_utf8_lossy(&o.stdout).to_ascii_lowercase().contains(&name.to_ascii_lowercase()))
+        let path = app.to_string_lossy();
+        stowaway_core::procs::process_table().iter().any(|p| p.cmd.eq_ignore_ascii_case(&path))
     } else {
         cmd("/usr/bin/pgrep").arg("-f").arg(format!("{}/Contents/MacOS/", app.display())).status().is_ok_and(|s| s.success())
     }
@@ -582,6 +642,12 @@ sleep 30
         assert_eq!(st["progress"]["done"], 50);
         read_host_line(&mut st, r#"{"type":"progress","direction":"send","name":"/a/b.mov","done":100,"total":100}"#);
         assert!(st["progress"].is_null());
+        let got = r#"{"type":"received","from":"WAJED","paths":["C:\\d\\a b.txt"]}"#;
+        read_host_line(&mut st, got);
+        assert_eq!(st["received"]["paths"][0], "C:\\d\\a b.txt");
+        assert_eq!(received_note(got), Some(("a b.txt".into(), "Received from WAJED".into())));
+        assert_eq!(received_note(r#"{"type":"received","from":"P","paths":["/a","/b"]}"#).unwrap().0, "2 files");
+        assert_eq!(received_note(r#"{"type":"received","from":"P","paths":[]}"#), None);
         assert!(engine_send("iswitch", &json!({ "rm": "-rf" })).is_err());
         assert!(engine_send("iswitch", &json!({})).is_err());
         assert_eq!(engine_send("iswitch", &json!({ "refresh": true })).unwrap_err(), "It isn't on.");
