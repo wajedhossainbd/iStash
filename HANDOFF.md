@@ -49,8 +49,10 @@ session worktrees under `.claude/worktrees/` hold nothing unmerged and can be re
   S9+ together, places kept; the phone was linked again 1 s after its app came back.
 - Pins Switch 0.0.8 and View 0.1.4. The laptop's Wi-Fi is Private since 23 Dec, so the Mac reaches it over Wi-Fi.
 - Not tested: pointer, scrolling and files between devices by hand, the received-file notification, Mac to laptop.
-- Next: View 0.1.5 (graphics card encoder; bundles in iView's `dist/`): sign, pin, test through WinStash on the laptop,
-  then ask the owner. GitHub's Mac runners were often busy for over 15 minutes on 22-23 Dec; rerun a job that never started.
+- Next: do not ship View 0.1.5: on a Windows host the stream can stay at 32 fps after a still screen. Wait for the
+  iView session's fixed build, then sign, pin, test through WinStash on the laptop (also: join while the screen is
+  still, then move something), and ask the owner.
+- GitHub's Mac runners were often busy for over 15 minutes on 22-23 Dec; rerun a job that never started.
 - Measured with View 0.1.3: laptop to Mac 35-40 fps at 1080p; the laptop's color conversion and encoder are the limit
   (faster in 0.1.4). Wi-Fi median 5 ms, p99 about 55 ms.
 
