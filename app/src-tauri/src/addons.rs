@@ -49,7 +49,7 @@ const ADDONS: &[Addon] = &[
         name: "Switch",
         blurb: "One mouse and keyboard for all your devices. Drag files and copy and paste between them.",
         version: "0.0.8",
-        mac: ("iswitch-macos-0.0.8.tar.gz", ""),
+        mac: ("iswitch-macos-0.0.8.tar.gz", "0a4fae3a07db74440fbfba1dd2bc4a08c39b1d14c21b71c527d10a413b4e515e"),
         win: ("iswitch-windows-0.0.8.tar.gz", "e9243dd632b287d504f6b481923be02576b09a1219e37eca95951a379f280ffa"),
         host: "iswitch-engine",
     },
