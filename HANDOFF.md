@@ -35,7 +35,13 @@ session worktrees under `.claude/worktrees/` hold nothing unmerged and can be re
 - Not tested by hand with 0.0.6: pointer speed Mac to laptop, two-finger scroll laptop to Mac, and Mac + laptop + phone
   together (the phone needs the new DroidSwitch build, installed over USB by the iSwitch session).
 
-### In progress, 22 Dec 2026: PR #29 (includes #28)
+### 23 Dec 2026: 0.1.97 released (PR #29), on the Mac and the laptop with Switch 0.0.8 and View 0.1.4
+- After the update Switch came back on by itself on the laptop and linked to the Mac.
+- Why Switch and View lag from the laptop: the TV box advertises the home network (192.168.0.0/24) in Tailscale, and
+  Windows prefers that route to its own Wi-Fi. Connecting to the Mac: p90 109-141 ms through it, 3-4 ms directly.
+  Fix in the engines (bind to the local interface's address): asked of the iSwitch and iView sessions. Quick fix:
+  `tailscale set --accept-routes=false` on the laptop, only with the owner's yes.
+- `latest.json` lists only the Mac, so WinStash is updated with its installer.
 - Done: add-ons come back on after a restart or update (prefs in `addons/<id>-prefs.json`), Switch devices are
   reconnected, received files notify, a Public network is reported on Windows, two devices in one spot are pointed out.
 - Tested with a WinStash build of this branch on the laptop (worktree `dev/iStash-seamless` there): the WinStash process
