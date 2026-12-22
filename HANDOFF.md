@@ -35,16 +35,16 @@ session worktrees under `.claude/worktrees/` hold nothing unmerged and can be re
 - Not tested by hand with 0.0.6: pointer speed Mac to laptop, two-finger scroll laptop to Mac, and Mac + laptop + phone
   together (the phone needs the new DroidSwitch build, installed over USB by the iSwitch session).
 
-### In progress, 22 Dec 2026: branch `claude/feat/addons-seamless`, draft PR #29 (includes #28)
+### In progress, 22 Dec 2026: PR #29 (includes #28)
 - Done: add-ons come back on after a restart or update (prefs in `addons/<id>-prefs.json`), Switch devices are
   reconnected, received files notify, a Public network is reported on Windows, two devices in one spot are pointed out.
 - Tested with a WinStash build of this branch on the laptop (worktree `dev/iStash-seamless` there): the WinStash process
   went from 19.6% to 3.9% of a core idle; Switch installed, came back on after a restart and linked to the Mac and the
   S9+ together, places kept; the phone was linked again 1 s after its app came back.
-- Not tested: pointer, scrolling and files between devices by hand, the received-file notification, Mac to laptop (the
-  laptop's Wi-Fi is marked Public; the owner sets it to Private), View coming back on (its port was in use).
-- Next: pin View 0.1.4 when the iView session sends it (Remove already deletes its login entry, and `quit` already asks
-  `iview-app --quit`). Ask the owner before merging, then update and test both computers.
+- Pins Switch 0.0.8 and View 0.1.4. The laptop's Wi-Fi is Private since 23 Dec, so the Mac reaches it over Wi-Fi.
+- Not tested: pointer, scrolling and files between devices by hand, the received-file notification, Mac to laptop.
+- Next: View 0.1.5 (graphics card encoder; bundles in iView's `dist/`): sign, pin, test through WinStash on the laptop,
+  then ask the owner. GitHub's Mac runners were often busy for over 15 minutes on 22-23 Dec; rerun a job that never started.
 - Measured with View 0.1.3: laptop to Mac 35-40 fps at 1080p; the laptop's color conversion and encoder are the limit
   (faster in 0.1.4). Wi-Fi median 5 ms, p99 about 55 ms.
 

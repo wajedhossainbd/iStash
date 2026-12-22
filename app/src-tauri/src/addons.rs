@@ -38,7 +38,7 @@ const ADDONS: &[Addon] = &[
         name: "View",
         blurb: "Use another computer, tablet or phone as a monitor for this one, or mirror a screen to it.",
         version: "0.1.4",
-        mac: ("iview-macos-0.1.4.tar.gz", ""),
+        mac: ("iview-macos-0.1.4.tar.gz", "af8766105e28a1ea47c358d9cd81f89ecfac949f0af355b80f9095d2ae8b4abb"),
         // Windows has no code signing yet; the SHA-256 pin is the check. iview-app.exe sorts before iview.exe, so
         // it is the app that Open starts.
         win: ("iview-windows-0.1.4.tar.gz", "31f7312ae1a2f669f871e412f0d22da024b1546181ec13fbbe03cbbd41c162f5"),
