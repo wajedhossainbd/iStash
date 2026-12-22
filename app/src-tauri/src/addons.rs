@@ -474,6 +474,11 @@ fn read_switch_line(st: &mut Value, e: &Value) {
     match e["type"].as_str().unwrap_or("") {
         "ready" => st["name"] = e["name"].clone(),
         "devices" => {
+            // A device that is connected again makes the notice about its lost link out of date.
+            let linked = |v: &Value| v["devices"].as_array().map_or(0, |d| d.iter().filter(|d| d["controlling"] == true).count());
+            if linked(e) > linked(st) {
+                st["last"] = Value::Null;
+            }
             st["devices"] = e["devices"].clone();
             st["active"] = e["active"].clone();
         }
@@ -737,6 +742,11 @@ sleep 30
         assert_eq!(wanted_after(&two, &json!({ "forget": "b" })), Some(json!(["a"])));
         assert_eq!(wanted_after(&two, &json!({ "disconnect": true })), Some(json!([])));
         assert_eq!(wanted_after(&two, &json!({ "refresh": true })), None);
+        let mut link = json!({ "last": "Phone: link ended", "devices": [{ "controlling": false }] });
+        read_host_line(&mut link, r#"{"type":"devices","devices":[{"controlling":false}]}"#);
+        assert_eq!(link["last"], "Phone: link ended");
+        read_host_line(&mut link, r#"{"type":"devices","devices":[{"controlling":true}]}"#);
+        assert!(link["last"].is_null());
         assert!(engine_send("iswitch", &json!({ "rm": "-rf" })).is_err());
         assert!(engine_send("iswitch", &json!({})).is_err());
         assert_eq!(engine_send("iswitch", &json!({ "refresh": true })).unwrap_err(), "It isn't on.");
