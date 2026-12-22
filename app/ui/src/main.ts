@@ -227,6 +227,7 @@ const actions: Record<string, (id: string) => unknown> = {
   'switch-connect': (id) => api.addon('iswitch', 'send', { connect: id }),
   'switch-disconnect': (id) => api.addon('iswitch', 'send', { disconnect: id }),
   'switch-forget': (id) => api.addon('iswitch', 'send', { forget: id }),
+  'switch-show-received': () => api.addon('iswitch', 'show-received'),
   'switch-send-files': () => api.addon('iswitch', 'send-files'),
   'switch-clipboard': (on) => api.addon('iswitch', 'send', { clipboard: on === 'on' }),
   'addon-remove': (id) => { ui.dialog = { type: 'addon-remove', id }; },

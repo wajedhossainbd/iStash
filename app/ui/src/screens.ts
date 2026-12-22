@@ -594,7 +594,7 @@ function addonPage(v: View, a: NonNullable<State['addons']>[number]) {
   const row = (title: string, note: string, control: string) => `<div class="row"><div>${title}${note ? `<small>${note}</small>` : ''}</div>${control}</div>`;
   const share = (a: NonNullable<State['addons']>[number]) => {
     const sh = a.share;
-    if (!sh?.on) return row(`Share this ${WIN ? 'PC' : 'Mac'}’s screen`, sh?.last ? esc(sh.last) : 'Lets your paired devices see this screen, or use it as a monitor.', button('Start sharing', 'addon-share', { id: a.id }));
+    if (!sh?.on) return row(`Share this ${WIN ? 'PC' : 'Mac'}’s screen`, sh?.last ? esc(sh.last) : `Lets your paired devices see this screen, or use it as a monitor. Stays on after a restart until you stop it.`, button('Start sharing', 'addon-share', { id: a.id }));
     return row('Sharing this screen', sh.url ? `Open on another device: <span class="mono">${esc(sh.url)}</span>` : 'Starting…', button('Stop sharing', 'addon-unshare', { id: a.id }))
       + (sh.ask ? row(`“${esc(sh.ask.name)}” wants to pair`, `Accept only if it shows <b class="mono">${esc(sh.ask.code)}</b>.`, `<div class="actions">${button('Accept', 'addon-pair-yes', { kind: 'primary', id: a.id })} ${button('Decline', 'addon-pair-no', { id: a.id })}</div>`) : '')
       + (sh.code ? row(`Pairing code for “${esc(sh.code.name)}”`, 'Type this code on that device.', `<span class="mono" style="font:var(--type-title)">${esc(sh.code.code)}</span>`) : '')
@@ -618,24 +618,29 @@ function switchPage(a: NonNullable<State['addons']>[number], row: (title: string
   const sh = a.share, on = !!sh?.on, here = WIN ? 'PC' : 'Mac';
   const sides = ['left', 'right', 'above', 'below'] as const;
   const devices = sh?.devices ?? [];
+  const placeOf = (d: (typeof devices)[number]) => d.place ?? { side: d.side, of: 'self' };
   // Each device sits on one side of this computer or of another device (phone above the laptop), so chains work.
   const device = (d: (typeof devices)[number]) => {
-    const note = [d.os, d.online ? 'online' : 'offline', d.trusted ? '' : 'not paired', d.controlledBy ? `controlling this ${here}` : ''].filter(Boolean).join(' · ');
-    const place = d.place ?? { side: d.side, of: 'self' };
+    const place = placeOf(d);
+    // The pointer reaches only one of two connected devices in the same spot.
+    const clash = d.controlling && devices.find((o) => o.id !== d.id && o.controlling && placeOf(o).side === place.side && placeOf(o).of === place.of);
+    const note = [d.os, d.online ? 'online' : 'offline', d.trusted ? '' : 'not paired', d.controlledBy ? `controlling this ${here}` : '', clash ? `same place as ${clash.name}, choose another side` : ''].filter(Boolean).join(' · ');
     const sideSel = `<label class="sr-only" for="side-${esc(d.id)}">Where ${esc(d.name)} is</label><select id="side-${esc(d.id)}" data-action="switch-place" data-id="${esc(d.id)}">${sides.map((x) => `<option value="${x}" ${place.side === x ? 'selected' : ''}>${x === 'above' || x === 'below' ? `${x[0].toUpperCase()}${x.slice(1)}` : `${x[0].toUpperCase()}${x.slice(1)} of`}</option>`).join('')}</select>`;
     const ofSel = `<label class="sr-only" for="of-${esc(d.id)}">Next to which device</label><select id="of-${esc(d.id)}" data-action="switch-place" data-id="${esc(d.id)}"><option value="self" ${place.of === 'self' ? 'selected' : ''}>this ${here}</option>${devices.filter((o) => o.id !== d.id).map((o) => `<option value="${esc(o.id)}" ${place.of === o.id ? 'selected' : ''}>${esc(o.name)}</option>`).join('')}</select>`;
-    const go = d.controlling ? button('Disconnect', 'switch-disconnect', { id: d.id, label: `Disconnect ${d.name}` }) : button('Connect', 'switch-connect', { kind: 'primary', id: d.id, disabled: !d.online, label: `Connect ${d.name}` });
-    const tag = d.active ? pill('ok', 'Pointer here') : d.controlling ? pill('neutral', 'Connected') : '';
+    const go = d.controlling || d.reconnecting ? button('Disconnect', 'switch-disconnect', { id: d.id, label: `Disconnect ${d.name}` }) : button('Connect', 'switch-connect', { kind: 'primary', id: d.id, disabled: !d.online, label: `Connect ${d.name}` });
+    const tag = d.active ? pill('ok', 'Pointer here') : d.controlling ? pill('neutral', 'Connected') : d.reconnecting ? pill('warn', 'Reconnecting…') : '';
     return row(`${esc(d.name)} ${tag}`, esc(note), `<div class="actions">${sideSel} ${ofSel} ${go} ${button('Forget', 'switch-forget', { id: d.id, label: `Forget ${d.name}` })}</div>`);
   };
   return `<section><div class="group">
       ${row(on ? `Switch is on${sh?.name ? ` as “${esc(sh.name)}”` : ''}` : 'Switch is off', on ? (sh?.remote ? `The mouse and keyboard are on another device. Move past the screen edge to come back.` : `Move the mouse past a screen edge to use the device on that side.`) : `Use this ${here}’s mouse and keyboard on your other devices, and copy and paste between them.`,
         on ? button('Turn off', 'addon-unshare', { id: a.id }) : button('Turn on', 'addon-share', { kind: 'primary', id: a.id }))}
       ${sh?.ask ? row(`“${esc(sh.ask.name)}” wants to pair`, `Accept only if it shows <b class="mono">${esc(sh.ask.code)}</b>.`, `<div class="actions">${button('Accept', 'addon-pair-yes', { kind: 'primary', id: a.id })} ${button('Decline', 'addon-pair-no', { id: a.id })}</div>`) : ''}
+      ${on && sh?.public ? row('Other devices may not reach this PC', 'Windows has this network marked Public. If it is your own network, open its properties, choose Private network, then turn Switch off and on.', button('Network settings…', 'open', { id: 'network' })) : ''}
       ${on ? row('Copy and paste between devices', sh?.clipboard === false ? 'Off. Files still go across.' : 'Text you copy here can be pasted on your connected devices, and back.',
         sh?.clipboard === false ? button('Turn on', 'switch-clipboard', { id: 'on', label: 'Turn on copy and paste' }) : button('Turn off', 'switch-clipboard', { id: 'off', label: 'Turn off copy and paste' })) : ''}
       ${sh?.progress ? row(`${sh.progress.direction === 'send' ? 'Sending' : 'Receiving'} ${esc(sh.progress.name.split(/[\\/]/).pop() ?? '')}`, `${gb(sh.progress.done)} of ${gb(sh.progress.total)}`,
         `<progress max="${sh.progress.total}" value="${sh.progress.done}" aria-label="Transfer progress"></progress>`) : ''}
+      ${sh?.received ? row(esc(sh.received.paths.length === 1 ? sh.received.paths[0].split(/[\\/]/).pop()! : `${sh.received.paths.length} files`), `Received from ${esc(sh.received.from)}`, button(WIN ? 'Show in Explorer' : 'Show in Finder', 'switch-show-received')) : ''}
       ${sh?.last ? row('', esc(sh.last), '') : ''}
     </div></section>
     ${on ? `<section><h2>Devices</h2><div class="group">

@@ -12,26 +12,41 @@ identifier still use the old name on purpose; see "Names that must not change" b
 |---|---|
 | Rust engine (`crates/stowaway-core`, `crates/stowaway-cli`) | Done for v0.1: scan, rules, mover with journal and crash recovery, drives, eject guard, metrics, forecast. Hardened with fault-injection tests (T16). |
 | App (`app/`, Tauri 2) | Shipping. Overview, Offload, Drives (cable map and per-drive pages), Memory (apps by memory and CPU, Focus), Internet (speed test), Clean, Settings, menu-bar panel (with fan control and app shortcuts), edge widget, notch island, camera window. Runs the engine itself; there is no separate login agent yet. |
-| Releases | Published automatically from `main`. Latest: **0.1.48** (WinStash Fingit for Windows 1.1.1); before that **0.1.45** (signed Fingit 1.1.1 for Mac; 0.1.40 WinStash Phone unlock; 0.1.38 pairing inside iStash; 0.1.30 Phone unlock with Fingit; 0.1.27 added Record now for older moves; 0.1.25 added Check and apps' own storage settings; 0.1.20 is the first signed with the iStash certificate). Release numbers follow workflow runs, so pull-request checks skip numbers (no 0.1.23 or 0.1.24). Installed copies update themselves. |
+| Releases | Published automatically from `main`. Latest: **0.1.83** (19 Dec: Switch 0.0.6, View 0.1.3); earlier **0.1.48** (WinStash Fingit for Windows 1.1.1), **0.1.45** (signed Fingit 1.1.1 for Mac; 0.1.40 WinStash Phone unlock; 0.1.38 pairing inside iStash; 0.1.30 Phone unlock with Fingit; 0.1.27 added Record now for older moves; 0.1.25 added Check and apps' own storage settings; 0.1.20 is the first signed with the iStash certificate). Release numbers follow workflow runs, so pull-request checks skip numbers (no 0.1.23 or 0.1.24). Installed copies update themselves. |
 | Repository | [`wajedhossainbd/iStash`](https://github.com/wajedhossainbd/iStash), public, GPL 3.0. `main` is protected against force-pushes and deletion (owner included); normal pushes are allowed. |
-| Owner's Mac | iStash 0.1.45 in `/Applications/iStash.app`, Fingit 1.1.1 (signed fingitd, Accessibility granted, S9 paired), fan helper installed, Open at login on. 28 folders live on "Mac 1TB SSD" and "Mac 500 SSD": 5 moved by iStash, the rest linked by hand before it existed. |
+| Owner's Mac | iStash 0.1.83 in `/Applications/iStash.app` with add-ons Switch 0.0.6 and View 0.1.3, Fingit 1.1.1 (signed fingitd, Accessibility granted, S9 paired), fan helper installed, Open at login on. 28 folders live on "Mac 1TB SSD" and "Mac 500 SSD": 5 moved by iStash, the rest linked by hand before it existed. |
 
 Branches: only `main`. Pull requests 1–4 are merged; 5 was closed as a duplicate of Record now (0.1.27). Old
 session worktrees under `.claude/worktrees/` hold nothing unmerged and can be removed. Start new work on a branch from
 `main`.
 
-## Built-in add-ons (16 Dec 2026, branch `claude/feat/builtin-addons`)
+## Built-in add-ons (since 16 Dec 2026, merged)
 - Owner: an iStash user must not install View/Switch/Remote as separate apps. Add-ons are added inside iStash, get
   their own sidebar page, and live in `~/Library/Application Support/iStash/addons` (old installs move on start).
 - View page: Share this screen (`iview --json`), plus Open viewer (still iView's own window).
 - Switch page: runs `iswitch-engine --json` (iSwitch 0.0.6): on/off, pairing code, devices with screen edge,
-  Control/Stop/Forget, Search again, Send files… (system file picker). Mac Accessibility for the engine is untested.
+  Connect/Disconnect/Forget per device, Search again, Send files… (system file picker). Mac Accessibility for the engine is untested.
 - Asked the iView and iSwitch sessions for headless engines (discover/watch for View; devices, pairing, clipboard,
   files for Switch). When they ship, replace those window buttons with controls on the add-on's page.
 - Pinned: View 0.1.3 Mac (signed) and Windows (17 Dec; the iView app now also hosts, so it and `iview --json` must not
   both run: same ports 47900/47901); Switch 0.0.6 Mac (signed) and Windows (19 Dec; several devices at once: connect keeps a set, `place` per device, `active`).
-- 17 Dec: laptop WinStash updated to 0.1.71; Switch engine there starts and finds the Mac and the phone. The Switch page in
-  WinStash and real control between the two are not tested yet (need pairing on screen).
+- 19 Dec: the laptop has WinStash 0.1.83, Switch 0.0.6 and View 0.1.3 (hashes checked). With Switch 0.0.5 the Mac and laptop
+  found each other, the laptop took control of the Mac, and a file sent from the laptop arrived intact.
+- Not tested by hand with 0.0.6: pointer speed Mac to laptop, two-finger scroll laptop to Mac, and Mac + laptop + phone
+  together (the phone needs the new DroidSwitch build, installed over USB by the iSwitch session).
+
+### In progress, 22 Dec 2026: PR #29 (includes #28)
+- Done: add-ons come back on after a restart or update (prefs in `addons/<id>-prefs.json`), Switch devices are
+  reconnected, received files notify, a Public network is reported on Windows, two devices in one spot are pointed out.
+- Tested with a WinStash build of this branch on the laptop (worktree `dev/iStash-seamless` there): the WinStash process
+  went from 19.6% to 3.9% of a core idle; Switch installed, came back on after a restart and linked to the Mac and the
+  S9+ together, places kept; the phone was linked again 1 s after its app came back.
+- Pins Switch 0.0.8 and View 0.1.4. The laptop's Wi-Fi is Private since 23 Dec, so the Mac reaches it over Wi-Fi.
+- Not tested: pointer, scrolling and files between devices by hand, the received-file notification, Mac to laptop.
+- Next: View 0.1.5 (graphics card encoder; bundles in iView's `dist/`): sign, pin, test through WinStash on the laptop,
+  then ask the owner. GitHub's Mac runners were often busy for over 15 minutes on 22-23 Dec; rerun a job that never started.
+- Measured with View 0.1.3: laptop to Mac 35-40 fps at 1080p; the laptop's color conversion and encoder are the limit
+  (faster in 0.1.4). Wi-Fi median 5 ms, p99 about 55 ms.
 
 ## Add-ons page (16 Dec 2026, PR #16, not merged)
 

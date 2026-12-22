@@ -157,7 +157,7 @@ export interface State {
     /** canShare: this add-on can share this computer (View); share: that sharing's link, pairing question or code. */
     canShare?: boolean; share?: { on: boolean; url?: string; ask?: { name: string; code: string } | null; code?: { name: string; code: string } | null; last?: string;
       /** Switch's engine: this computer's name, its devices, and whether the mouse is on another device. */
-      name?: string; remote?: boolean; clipboard?: boolean; progress?: { direction: 'send' | 'receive'; name: string; done: number; total: number } | null; devices?: { id: string; name: string; os: string | null; trusted: boolean; online: boolean; side: 'left' | 'right' | 'above' | 'below'; place?: { side: 'left' | 'right' | 'above' | 'below'; of: string }; controlling: boolean; active?: boolean; controlledBy: boolean }[]; active?: string | null } | null }[];
+      name?: string; /** Windows: the network is marked Public, so other devices can't reach this PC. */ public?: boolean; received?: { from: string; paths: string[] }; remote?: boolean; clipboard?: boolean; progress?: { direction: 'send' | 'receive'; name: string; done: number; total: number } | null; devices?: { id: string; name: string; os: string | null; trusted: boolean; online: boolean; side: 'left' | 'right' | 'above' | 'below'; place?: { side: 'left' | 'right' | 'above' | 'below'; of: string }; controlling: boolean; reconnecting?: boolean; active?: boolean; controlledBy: boolean }[]; active?: string | null } | null }[];
   addonBusy?: string | null;
   addonError?: string | null;
   fingit?: { installed: boolean; running: boolean; canPair: boolean; signed?: boolean; apkQr: string };
@@ -239,7 +239,7 @@ export interface Api {
   /** Phone unlock: install (also updates) and remove ask for the password and run Fingit's own scripts. */
   fingit(action: 'install' | 'remove'): Promise<void>;
   /** Add-ons: install (also updates) downloads and checks the bundle; open starts it; remove deletes the app. */
-  addon(id: string, action: 'install' | 'open' | 'remove' | 'share' | 'unshare' | 'pair-yes' | 'pair-no' | 'send' | 'send-files', arg?: unknown): Promise<void>;
+  addon(id: string, action: 'install' | 'open' | 'remove' | 'share' | 'unshare' | 'pair-yes' | 'pair-no' | 'send' | 'send-files' | 'show-received', arg?: unknown): Promise<void>;
   /** Pairing: the Mac login password goes to Fingit's daemon, which answers with the pairing QR code (SVG). */
   fingitPairStart(password: string): Promise<string>;
   /** Resolves with the phone's name once it has paired; rejects on timeout or Cancel. */

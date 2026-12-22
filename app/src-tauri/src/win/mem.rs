@@ -1,6 +1,6 @@
 //! Windows twins of mem.rs's macOS readings: memory in use, free memory, cores, an app's program and Quit.
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use stowaway_core::procs;
 use windows_sys::Win32::System::SystemInformation::{GlobalMemoryStatusEx, MEMORYSTATUSEX};
 
@@ -32,9 +32,14 @@ pub fn cores() -> String {
     format!("{} logical cores", std::thread::available_parallelism().map_or(1, |n| n.get()))
 }
 
-/// The program behind an app name (as the sampler names it), so the UI can show its icon and offer Quit.
-pub fn bundle(name: &str) -> Option<String> {
-    procs::process_table().into_iter().map(|p| p.cmd).find(|c| c.contains('\\') && procs::app_of(c) == name)
+/// The program behind an app name (as the sampler names it), so the UI can show its icon and offer Quit. Reads the
+/// process list once for all names: a read opens every process, and one per name kept a core a quarter busy.
+pub fn bundles() -> impl Fn(&str) -> Option<String> {
+    let mut paths: HashMap<String, String> = HashMap::new();
+    for p in procs::process_table().into_iter().filter(|p| p.cmd.contains('\\')) {
+        paths.entry(procs::app_of(&p.cmd)).or_insert(p.cmd);
+    }
+    move |name| paths.get(name).cloned()
 }
 
 /// Asks every window of the program at `path` to close, as their close buttons do (the app may ask to save).

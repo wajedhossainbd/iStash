@@ -3,7 +3,7 @@
 //! shortcut: the shell samples on its own thread until the agent serves metrics over its socket; then this goes.
 
 #[cfg(windows)]
-pub use crate::win::mem::{bundle, free_bytes};
+pub use crate::win::mem::free_bytes;
 #[cfg(windows)]
 use crate::win::mem::{cores, system_busy, vm_used};
 use serde_json::{json, Value};
@@ -149,9 +149,17 @@ fn cores() -> String {
     }
 }
 
+/// [`bundle`] for many names at once: on Windows every lookup reads the whole process list, so read it once.
+pub fn bundles() -> impl Fn(&str) -> Option<String> {
+    #[cfg(windows)]
+    return crate::win::mem::bundles();
+    #[cfg(not(windows))]
+    bundle
+}
+
 /// The app bundle for a process-group name, so the UI can show its real icon and offer Quit.
 #[cfg(not(windows))]
-pub fn bundle(name: &str) -> Option<String> {
+fn bundle(name: &str) -> Option<String> {
     let home = std::env::var("HOME").unwrap_or_default();
     [
         format!("/Applications/{name}.app"),
@@ -164,8 +172,10 @@ pub fn bundle(name: &str) -> Option<String> {
 }
 
 /// Everything the Overview, Memory screen and sidebar need, from the latest reading; null until the first one.
-#[tauri::command]
+/// Off the main thread: every window asks for it every two seconds.
+#[tauri::command(async)]
 pub fn memory() -> Value {
+    let bundle = bundles();
     let g = LIVE.lock().ok();
     let Some(l) = g.as_ref().and_then(|g| g.as_ref()) else { return Value::Null };
     let Some(s) = &l.last else { return Value::Null };
@@ -196,7 +206,7 @@ pub fn memory() -> Value {
 
 /// Asks an app to quit normally (it can save its work or refuse), the way the Dock's Quit does.
 #[cfg(windows)]
-#[tauri::command]
+#[tauri::command(async)]
 pub fn quit_app(path: String) -> Result<(), String> {
     crate::win::mem::quit_app(path)
 }
@@ -210,7 +220,7 @@ pub fn system_root() -> std::path::PathBuf {
 }
 
 #[cfg(not(windows))]
-#[tauri::command]
+#[tauri::command(async)]
 pub fn quit_app(path: String) -> Result<(), String> {
     if !path.ends_with(".app") || !Path::new(&path).is_dir() {
         return Err("not an app bundle".into());

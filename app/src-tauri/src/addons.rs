@@ -6,6 +6,7 @@
 
 use serde_json::{json, Value};
 use std::path::{Path, PathBuf};
+#[cfg(not(windows))]
 use std::process::Command;
 use std::sync::Mutex;
 
@@ -36,20 +37,20 @@ const ADDONS: &[Addon] = &[
         id: "iview",
         name: "View",
         blurb: "Use another computer, tablet or phone as a monitor for this one, or mirror a screen to it.",
-        version: "0.1.3",
-        mac: ("iview-macos-0.1.3.tar.gz", "cf68a004bb1713aa8cf782e7bd0df9598d3c5b4998fd0a2b72aeb65b05523ddd"),
+        version: "0.1.4",
+        mac: ("iview-macos-0.1.4.tar.gz", "af8766105e28a1ea47c358d9cd81f89ecfac949f0af355b80f9095d2ae8b4abb"),
         // Windows has no code signing yet; the SHA-256 pin is the check. iview-app.exe sorts before iview.exe, so
         // it is the app that Open starts.
-        win: ("iview-windows-0.1.3.tar.gz", "8e68117ba7846ef7e014e35f1479918c00217585022f87a8348ce00702c4adaa"),
+        win: ("iview-windows-0.1.4.tar.gz", "31f7312ae1a2f669f871e412f0d22da024b1546181ec13fbbe03cbbd41c162f5"),
         host: "iview",
     },
     Addon {
         id: "iswitch",
         name: "Switch",
         blurb: "One mouse and keyboard for all your devices. Drag files and copy and paste between them.",
-        version: "0.0.6",
-        mac: ("iswitch-macos-0.0.6.tar.gz", "39d361457bc970f2e73c018ebcf0618d61f802c58b4ff20d345c1912a9aa15ce"),
-        win: ("iswitch-windows-0.0.6.tar.gz", "1fbab8e925571570230de971401852141a0d15e853291ecc0e4b1be8b278e7e8"),
+        version: "0.0.8",
+        mac: ("iswitch-macos-0.0.8.tar.gz", "0a4fae3a07db74440fbfba1dd2bc4a08c39b1d14c21b71c527d10a413b4e515e"),
+        win: ("iswitch-windows-0.0.8.tar.gz", "e9243dd632b287d504f6b481923be02576b09a1219e37eca95951a379f280ffa"),
         host: "iswitch-engine",
     },
     Addon {
@@ -100,13 +101,16 @@ pub fn addon_action(id: String, action: String, arg: Option<Value>) -> Result<()
         "install" => install(a),
         "open" => open(&installed_app(a.id).ok_or(format!("{} isn't installed.", a.name))?),
         "share" => {
-            let app = installed_app(a.id).ok_or(format!("{} isn't installed.", a.name))?;
-            share_start(a.id, &host_path(a, &app).ok_or("This add-on can't share this computer.")?)
+            turn_on(a)?;
+            save_pref(a.id, "on", json!(true));
+            Ok(())
         }
         "unshare" => {
+            save_pref(a.id, "on", json!(false));
             share_stop(a.id);
             Ok(())
         }
+        "show-received" => show_received(a.id),
         "pair-yes" | "pair-no" => share_answer(a.id, action == "pair-yes"),
         "send" => engine_send(a.id, &arg.unwrap_or(Value::Null)),
         "send-files" => {
@@ -118,13 +122,35 @@ pub fn addon_action(id: String, action: String, arg: Option<Value>) -> Result<()
         }
         "remove" => {
             share_stop(a.id);
+            end_leftovers(a.id);
             if let Some(app) = installed_app(a.id) {
                 quit(&app);
             }
-            std::fs::remove_dir_all(home(a.id)).map_err(|e| format!("{} couldn't be removed: {e}", a.name))
+            std::fs::remove_dir_all(home(a.id)).map_err(|e| format!("{} couldn't be removed: {e}", a.name))?;
+            let _ = std::fs::remove_file(prefs_file(a.id));
+            if a.id == "iview" {
+                forget_login();
+            }
+            Ok(())
         }
         _ => Err("Unknown add-on action.".into()),
     }
+}
+
+fn turn_on(a: &Addon) -> Result<(), String> {
+    let app = installed_app(a.id).ok_or(format!("{} isn't installed.", a.name))?;
+    share_start(a.id, &host_path(a, &app).ok_or("This add-on can't share this computer.")?)
+}
+
+/// Turns on again what was on when iStash last quit, so devices stay reachable after a restart.
+pub fn resume(app: tauri::AppHandle) {
+    std::thread::spawn(move || {
+        settle();
+        for a in ADDONS.iter().filter(|a| load_prefs(a.id)["on"] == true && installed_app(a.id).is_some()) {
+            let _ = turn_on(a); // a failure shows as "off" on the add-on's page, where it can be tried again
+        }
+        let _ = tauri::Emitter::emit(&app, "addons-resumed", ()); // the window may have asked before they were on
+    });
 }
 
 /// Add-ons live inside iStash's own data, not among the user's apps: they are parts of iStash, not separate apps.
@@ -204,11 +230,15 @@ fn install(a: &Addon) -> Result<(), String> {
             return Err(format!("{} couldn't be downloaded. Nothing was changed.", a.name));
         }
         share_stop(a.id);
+        end_leftovers(a.id);
         if let Some(app) = installed_app(a.id) {
             quit(&app); // an open old copy is quit first so its files can be replaced
         }
         place(&tar, sha, &home(a.id)).map_err(|e| format!("{}: {e}", a.name))
     })();
+    if load_prefs(a.id)["on"] == true && share_state(a.id)["on"] != true && installed_app(a.id).is_some() {
+        let _ = turn_on(a); // an update stops the engine; it was on, so it comes back on
+    }
     let _ = std::fs::remove_dir_all(&tmp);
     result
 }
@@ -273,6 +303,7 @@ fn share_start(id: &str, host: &Path) -> Result<(), String> {
         return Ok(());
     }
     share_stop(id); // forget one that ended
+    end_leftovers(id);
     let mut child = cmd(&host.to_string_lossy())
         .arg("--json")
         .stdin(std::process::Stdio::piped())
@@ -287,7 +318,21 @@ fn share_start(id: &str, host: &Path) -> Result<(), String> {
         std::thread::spawn(move || {
             for line in std::io::BufRead::lines(std::io::BufReader::new(out)).map_while(Result::ok) {
                 read_host_line(&mut st.lock().unwrap(), &line);
+                if let Some((title, body)) = received_note(&line) {
+                    crate::island::notify(&title, &body, "info");
+                }
             }
+        });
+    }
+    // Windows lets other devices reach Switch only on a network marked Private.
+    // shortcut: looked up once per start, as PowerShell is slow; ask the Network List Manager if it must stay current.
+    #[cfg(windows)]
+    if id == "iswitch" {
+        let st = state.clone();
+        std::thread::spawn(move || {
+            let out = cmd("powershell").args(["-NoProfile", "-Command", "(Get-NetConnectionProfile).NetworkCategory"]).output();
+            let public = out.is_ok_and(|o| String::from_utf8_lossy(&o.stdout).lines().any(|l| l.trim() == "Public"));
+            st.lock().unwrap()["public"] = json!(public);
         });
     }
     let prefs = load_prefs(id);
@@ -295,6 +340,13 @@ fn share_start(id: &str, host: &Path) -> Result<(), String> {
         use std::io::Write;
         let _ = writeln!(stdin, "{}", json!({ "clipboard": on }));
         state.lock().unwrap()["clipboard"] = on.clone();
+    }
+    // Switch keeps trying devices it was asked for, also ones that are off now, but doesn't remember them itself.
+    if let Some(stdin) = child.stdin.as_mut() {
+        use std::io::Write;
+        for d in prefs["connect"].as_array().into_iter().flatten() {
+            let _ = writeln!(stdin, "{}", json!({ "connect": d }));
+        }
     }
     SHARES.lock().unwrap().push((id, Share { child, state }));
     Ok(())
@@ -307,6 +359,31 @@ fn share_stop(id: &str) {
         let _ = sh.child.wait();
     }
     shares.retain(|(sid, _)| *sid != id);
+}
+
+/// Ends engines of this add-on that outlived the iStash that started them (a crash, a forced quit, an update): View's
+/// keeps running then, holding its port and, on Windows, its files. Only programs in the add-on's own folder count.
+fn end_leftovers(id: &str) {
+    let Some(host) = ADDONS.iter().find(|a| a.id == id).and_then(|a| host_path(a, &installed_app(id)?)) else { return };
+    let mut ended = false;
+    for p in stowaway_core::procs::process_table().iter().filter(|p| runs(&p.cmd, &host)) {
+        let pid = p.pid.to_string();
+        let _ = if cfg!(windows) { cmd("taskkill").args(["/F", "/PID", &pid]).status() } else { cmd("/bin/kill").arg(&pid).status() };
+        ended = true;
+    }
+    if ended {
+        std::thread::sleep(std::time::Duration::from_millis(500)); // its port and files are free a moment later
+    }
+}
+
+/// Whether a process table entry (the program's path on Windows, its command line on a Mac) is this program.
+fn runs(entry: &str, program: &Path) -> bool {
+    let program = program.to_string_lossy();
+    if cfg!(windows) {
+        entry.eq_ignore_ascii_case(&program)
+    } else {
+        entry.strip_prefix(&*program).is_some_and(|rest| rest.is_empty() || rest.starts_with(' '))
+    }
 }
 
 fn share_answer(id: &str, yes: bool) -> Result<(), String> {
@@ -354,16 +431,71 @@ fn engine_send(id: &str, cmd: &Value) -> Result<(), String> {
     // Switches like {"clipboard": false} last only while the engine runs: remember them and send them on each start.
     if let Some(on) = cmd.get("clipboard") {
         sh.state.lock().unwrap()["clipboard"] = on.clone();
-        let mut prefs = load_prefs(id);
-        prefs["clipboard"] = on.clone();
-        let _ = std::fs::write(home(id).join("istash-prefs.json"), prefs.to_string());
+        save_pref(id, "clipboard", on.clone());
+    }
+    let prefs = load_prefs(id);
+    if let Some(wanted) = wanted_after(&prefs["connect"], cmd) {
+        save_pref(id, "connect", wanted);
     }
     Ok(())
 }
 
-/// The engine switches the user set in iStash, kept next to the add-on.
+/// The devices to connect on the next start, after the page sent `cmd`; None when it doesn't change them.
+fn wanted_after(now: &Value, cmd: &Value) -> Option<Value> {
+    let mut ids = now.as_array().cloned().unwrap_or_default();
+    let gone = [&cmd["disconnect"], &cmd["forget"]];
+    if cmd["disconnect"] == true {
+        ids.clear();
+    } else if cmd["connect"].is_string() {
+        ids.retain(|i| *i != cmd["connect"]);
+        ids.push(cmd["connect"].clone());
+    } else if gone.iter().any(|g| g.is_string()) {
+        ids.retain(|i| !gone.contains(&i));
+    } else {
+        return None;
+    }
+    Some(Value::Array(ids))
+}
+
+/// Beside the add-on's folder, not in it: an update replaces that folder.
+fn prefs_file(id: &str) -> PathBuf {
+    base().join(format!("{id}-prefs.json"))
+}
+
+fn save_pref(id: &str, key: &str, value: Value) {
+    let mut prefs = load_prefs(id);
+    prefs[key] = value;
+    let _ = std::fs::write(prefs_file(id), prefs.to_string());
+}
+
+/// Title and text of the notification for files that arrived through Switch.
+fn received_note(line: &str) -> Option<(String, String)> {
+    let e: Value = serde_json::from_str(line).ok()?;
+    let paths = e["paths"].as_array().filter(|p| e["type"] == "received" && !p.is_empty())?;
+    let title = match paths.as_slice() {
+        [one] => one.as_str()?.rsplit(['/', '\\']).next()?.to_string(),
+        many => format!("{} files", many.len()),
+    };
+    Some((title, format!("Received from {}", e["from"].as_str().unwrap_or("a device"))))
+}
+
+/// Shows the last received file in Finder or Explorer. The path comes from the engine's event, never from the page.
+fn show_received(id: &str) -> Result<(), String> {
+    let path = share_state(id)["received"]["paths"][0].as_str().map(PathBuf::from).filter(|p| p.is_absolute() && p.exists());
+    let path = path.ok_or("That file isn't there any more.")?;
+    #[cfg(windows)]
+    let r = {
+        use std::os::windows::process::CommandExt;
+        cmd("explorer.exe").raw_arg(format!("/select,\"{}\"", path.display())).spawn()
+    };
+    #[cfg(not(windows))]
+    let r = cmd("/usr/bin/open").arg("-R").arg(&path).spawn();
+    r.map(drop).map_err(|e| format!("Couldn't show it: {e}"))
+}
+
+/// What the user set for this add-on in iStash: "on", and Switch's "clipboard". Up to 0.1.83 it sat in the add-on's folder.
 fn load_prefs(id: &str) -> Value {
-    std::fs::read_to_string(home(id).join("istash-prefs.json")).ok().and_then(|t| serde_json::from_str(&t).ok()).unwrap_or(json!({}))
+    std::fs::read_to_string(prefs_file(id)).or_else(|_| std::fs::read_to_string(home(id).join("istash-prefs.json"))).ok().and_then(|t| serde_json::from_str(&t).ok()).unwrap_or(json!({}))
 }
 
 /// Keeps what the page shows from Switch's engine events (keyed "type"): devices, a pairing code, and notices.
@@ -371,12 +503,18 @@ fn read_switch_line(st: &mut Value, e: &Value) {
     match e["type"].as_str().unwrap_or("") {
         "ready" => st["name"] = e["name"].clone(),
         "devices" => {
+            // A device that is connected again makes the notice about its lost link out of date.
+            let linked = |v: &Value| v["devices"].as_array().map_or(0, |d| d.iter().filter(|d| d["controlling"] == true).count());
+            if linked(e) > linked(st) {
+                st["last"] = Value::Null;
+            }
             st["devices"] = e["devices"].clone();
             st["active"] = e["active"].clone();
         }
         "pair" => st["ask"] = json!({ "name": e["name"], "code": e["code"] }),
         "remote" => st["remote"] = e["on"].clone(),
         "notice" => st["last"] = e["text"].clone(),
+        "received" => st["received"] = json!({ "from": e["from"], "paths": e["paths"] }),
         "sent" => st["last"] = json!(format!("Sent {} file(s).", e["files"])),
         "progress" => {
             st["progress"] = json!({ "direction": e["direction"], "name": e["name"], "done": e["done"], "total": e["total"] });
@@ -450,30 +588,83 @@ fn open(app: &Path) -> Result<(), String> {
     r.map(drop).map_err(|e| format!("Couldn't open it: {e}"))
 }
 
+/// iView 0.1.4 and later can open at login. Removing the add-on takes that entry away, but only when it starts the
+/// copy kept here: a separately installed iView keeps its own.
+fn forget_login() {
+    #[cfg(windows)]
+    {
+        const RUN: &str = r"Software\Microsoft\Windows\CurrentVersion\Run";
+        if crate::win::reg_string(RUN, "iView").is_some_and(|v| starts_ours(&v, &home("iview"))) {
+            crate::win::delete_reg(RUN, "iView");
+        }
+    }
+    #[cfg(not(windows))]
+    {
+        let plist = PathBuf::from(std::env::var_os("HOME").unwrap_or_default()).join("Library/LaunchAgents/bd.wajed.iview.plist");
+        if std::fs::read_to_string(&plist).is_ok_and(|v| starts_ours(&v, &home("iview"))) {
+            let _ = std::fs::remove_file(plist);
+        }
+    }
+}
+
+/// Whether a login entry's text names a program inside `dir`.
+fn starts_ours(entry: &str, dir: &Path) -> bool {
+    let dir = format!("{}{}", dir.display(), std::path::MAIN_SEPARATOR);
+    entry.to_lowercase().contains(&dir.to_lowercase())
+}
+
 /// Matches the app's own executable path, so a same-named app elsewhere doesn't count.
 fn is_running(app: &Path) -> bool {
     if cfg!(windows) {
-        let name = app.file_name().unwrap_or_default().to_string_lossy().to_string();
-        cmd("tasklist").args(["/FI", &format!("IMAGENAME eq {name}"), "/NH"]).output()
-            .is_ok_and(|o| String::from_utf8_lossy(&o.stdout).to_ascii_lowercase().contains(&name.to_ascii_lowercase()))
+        let path = app.to_string_lossy();
+        stowaway_core::procs::process_table().iter().any(|p| p.cmd.eq_ignore_ascii_case(&path))
     } else {
         cmd("/usr/bin/pgrep").arg("-f").arg(format!("{}/Contents/MacOS/", app.display())).status().is_ok_and(|s| s.success())
     }
 }
 
 fn quit(app: &Path) {
+    let wait = || std::thread::sleep(std::time::Duration::from_millis(800));
     if cfg!(windows) {
+        // iView 0.1.4 and later close when asked this way, also from a window minimized at login, which taskkill
+        // can't close and breaks. Older ones only come to the front, and taskkill then closes them.
+        if app.ends_with("iview-app.exe") && is_running(app) {
+            let _ = cmd(&app.to_string_lossy()).arg("--quit").spawn();
+            wait();
+            if !is_running(app) {
+                return;
+            }
+        }
         let name = app.file_name().unwrap_or_default().to_string_lossy().to_string();
         let _ = cmd("taskkill").args(["/IM", &name]).status();
     } else {
         let _ = cmd("/usr/bin/pkill").arg("-f").arg(format!("{}/Contents/MacOS/", app.display())).status();
     }
-    std::thread::sleep(std::time::Duration::from_millis(800));
+    wait();
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn ends_only_its_own_engines() {
+        let host = Path::new("/x/iStash/addons/iview/iView.app/Contents/MacOS/iview");
+        let path = host.to_string_lossy();
+        assert!(runs(&path, host));
+        assert!(!runs(&format!("{path}-app"), host));
+        assert!(!runs("/Applications/iView.app/Contents/MacOS/iview --json", host));
+        assert_eq!(runs(&format!("{path} --json"), host), !cfg!(windows));
+    }
+
+    #[test]
+    fn removes_only_its_own_login_entry() {
+        let dir = Path::new("base").join("iview");
+        let ours = dir.join("iView").join("iview-app");
+        assert!(starts_ours(&format!("\"{}\" --login", ours.display()), &dir));
+        assert!(!starts_ours("\"/Applications/iView.app/Contents/MacOS/iview-app\" --login", &dir));
+        assert!(!starts_ours(&format!("{}2", dir.display()), &dir));
+    }
 
     #[test]
     fn reads_only_a_full_hash() {
@@ -582,6 +773,24 @@ sleep 30
         assert_eq!(st["progress"]["done"], 50);
         read_host_line(&mut st, r#"{"type":"progress","direction":"send","name":"/a/b.mov","done":100,"total":100}"#);
         assert!(st["progress"].is_null());
+        let got = r#"{"type":"received","from":"WAJED","paths":["C:\\d\\a b.txt"]}"#;
+        read_host_line(&mut st, got);
+        assert_eq!(st["received"]["paths"][0], "C:\\d\\a b.txt");
+        assert_eq!(received_note(got), Some(("a b.txt".into(), "Received from WAJED".into())));
+        assert_eq!(received_note(r#"{"type":"received","from":"P","paths":["/a","/b"]}"#).unwrap().0, "2 files");
+        assert_eq!(received_note(r#"{"type":"received","from":"P","paths":[]}"#), None);
+        let two = wanted_after(&json!(["a"]), &json!({ "connect": "b" })).unwrap();
+        assert_eq!(two, json!(["a", "b"]));
+        assert_eq!(wanted_after(&two, &json!({ "connect": "a" })), Some(json!(["b", "a"])));
+        assert_eq!(wanted_after(&two, &json!({ "disconnect": "a" })), Some(json!(["b"])));
+        assert_eq!(wanted_after(&two, &json!({ "forget": "b" })), Some(json!(["a"])));
+        assert_eq!(wanted_after(&two, &json!({ "disconnect": true })), Some(json!([])));
+        assert_eq!(wanted_after(&two, &json!({ "refresh": true })), None);
+        let mut link = json!({ "last": "Phone: link ended", "devices": [{ "controlling": false }] });
+        read_host_line(&mut link, r#"{"type":"devices","devices":[{"controlling":false}]}"#);
+        assert_eq!(link["last"], "Phone: link ended");
+        read_host_line(&mut link, r#"{"type":"devices","devices":[{"controlling":true}]}"#);
+        assert!(link["last"].is_null());
         assert!(engine_send("iswitch", &json!({ "rm": "-rf" })).is_err());
         assert!(engine_send("iswitch", &json!({})).is_err());
         assert_eq!(engine_send("iswitch", &json!({ "refresh": true })).unwrap_err(), "It isn't on.");

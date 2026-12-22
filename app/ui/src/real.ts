@@ -180,6 +180,8 @@ export function createReal(invoke: Invoke): Api {
     islandLook();
     fingitStatus();
     addonsStatus();
+    // Engines that come back on by themselves may start after that first look.
+    import('./native.ts').then((n) => n.onAddonsResumed(addonsStatus)).then(addonsStatus, () => {});
     invoke<{ camera: boolean; fans: boolean }>('permissions_status').then((p) => { Object.assign(s.permissions, p); emit(); }, () => {});
   }
 
