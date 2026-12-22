@@ -37,13 +37,16 @@ session worktrees under `.claude/worktrees/` hold nothing unmerged and can be re
 
 ### In progress, 22 Dec 2026: branch `claude/feat/addons-seamless`, draft PR #29 (includes #28)
 - Done: add-ons come back on after a restart or update (prefs in `addons/<id>-prefs.json`), Switch devices are
-  reconnected, received files notify, a Public network is reported on Windows, and WinStash no longer scans processes on
-  its UI thread (it used about 27% of a core on the laptop). Not run on Windows yet, only in the PR check.
-- Next: sign run 51096025790 for Switch 0.0.7 (rerun it if GitHub cancels it), check the signed bundle, pin it: Windows
-  sha256 26823195653db7ac0c77738847c5d01e2ae9f64ea63333ea2e6a20135fb2bb97. Then pin View 0.1.4 when the iView session sends it
-  (also: Remove must delete its login entry). Ask the owner before merging, then update and test both computers.
-- Owner: the laptop's Wi-Fi is marked Public, so Switch there can't be reached over Wi-Fi. They set it to Private.
-- Measured with View 0.1.3: laptop to Mac 35-40 fps at 1080p, almost no loss; Wi-Fi median 5 ms, p99 about 55 ms.
+  reconnected, received files notify, a Public network is reported on Windows, two devices in one spot are pointed out.
+- Tested with a WinStash build of this branch on the laptop (worktree `dev/iStash-seamless` there): the WinStash process
+  went from 19.6% to 3.9% of a core idle; Switch installed, came back on after a restart and linked to the Mac and the
+  S9+ together, places kept; the phone was linked again 1 s after its app came back.
+- Not tested: pointer, scrolling and files between devices by hand, the received-file notification, Mac to laptop (the
+  laptop's Wi-Fi is marked Public; the owner sets it to Private), View coming back on (its port was in use).
+- Next: pin View 0.1.4 when the iView session sends it (Remove already deletes its login entry, and `quit` already asks
+  `iview-app --quit`). Ask the owner before merging, then update and test both computers.
+- Measured with View 0.1.3: laptop to Mac 35-40 fps at 1080p; the laptop's color conversion and encoder are the limit
+  (faster in 0.1.4). Wi-Fi median 5 ms, p99 about 55 ms.
 
 ## Add-ons page (16 Dec 2026, PR #16, not merged)
 

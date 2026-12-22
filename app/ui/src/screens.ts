@@ -618,10 +618,13 @@ function switchPage(a: NonNullable<State['addons']>[number], row: (title: string
   const sh = a.share, on = !!sh?.on, here = WIN ? 'PC' : 'Mac';
   const sides = ['left', 'right', 'above', 'below'] as const;
   const devices = sh?.devices ?? [];
+  const placeOf = (d: (typeof devices)[number]) => d.place ?? { side: d.side, of: 'self' };
   // Each device sits on one side of this computer or of another device (phone above the laptop), so chains work.
   const device = (d: (typeof devices)[number]) => {
-    const note = [d.os, d.online ? 'online' : 'offline', d.trusted ? '' : 'not paired', d.controlledBy ? `controlling this ${here}` : ''].filter(Boolean).join(' · ');
-    const place = d.place ?? { side: d.side, of: 'self' };
+    const place = placeOf(d);
+    // The pointer reaches only one of two connected devices in the same spot.
+    const clash = d.controlling && devices.find((o) => o.id !== d.id && o.controlling && placeOf(o).side === place.side && placeOf(o).of === place.of);
+    const note = [d.os, d.online ? 'online' : 'offline', d.trusted ? '' : 'not paired', d.controlledBy ? `controlling this ${here}` : '', clash ? `same place as ${clash.name}, choose another side` : ''].filter(Boolean).join(' · ');
     const sideSel = `<label class="sr-only" for="side-${esc(d.id)}">Where ${esc(d.name)} is</label><select id="side-${esc(d.id)}" data-action="switch-place" data-id="${esc(d.id)}">${sides.map((x) => `<option value="${x}" ${place.side === x ? 'selected' : ''}>${x === 'above' || x === 'below' ? `${x[0].toUpperCase()}${x.slice(1)}` : `${x[0].toUpperCase()}${x.slice(1)} of`}</option>`).join('')}</select>`;
     const ofSel = `<label class="sr-only" for="of-${esc(d.id)}">Next to which device</label><select id="of-${esc(d.id)}" data-action="switch-place" data-id="${esc(d.id)}"><option value="self" ${place.of === 'self' ? 'selected' : ''}>this ${here}</option>${devices.filter((o) => o.id !== d.id).map((o) => `<option value="${esc(o.id)}" ${place.of === o.id ? 'selected' : ''}>${esc(o.name)}</option>`).join('')}</select>`;
     const go = d.controlling || d.reconnecting ? button('Disconnect', 'switch-disconnect', { id: d.id, label: `Disconnect ${d.name}` }) : button('Connect', 'switch-connect', { kind: 'primary', id: d.id, disabled: !d.online, label: `Connect ${d.name}` });
