@@ -35,7 +35,15 @@ session worktrees under `.claude/worktrees/` hold nothing unmerged and can be re
 - Not tested by hand with 0.0.6: pointer speed Mac to laptop, two-finger scroll laptop to Mac, and Mac + laptop + phone
   together (the phone needs the new DroidSwitch build, installed over USB by the iSwitch session).
 
-### In progress, 22 Dec 2026: PR #29 (includes #28)
+### 23 Dec 2026: 0.1.97 released (PR #29), on the Mac and the laptop with Switch 0.0.8 and View 0.1.4
+- After the update Switch came back on by itself on the laptop and linked to the Mac.
+- Why Switch and View lag from the laptop: the TV box advertises the home network (192.168.0.0/24) in Tailscale, and
+  Windows prefers that route to its own Wi-Fi. Connecting to the Mac: p90 109-141 ms through it, 3-4 ms directly.
+  Fix in the engines (bind to the local interface's address): asked of the iSwitch and iView sessions. On the laptop
+  `tailscale set --accept-routes=false` is set since 23 Dec (owner's yes; undo with `=true`): now p90 3.4 ms, 0 of 150
+  over 40 ms. The first 108-141 ms figures were partly the test script (it was slow on the direct route too); a plain
+  ping, avg 60 ms before, is the fairer comparison.
+- `latest.json` lists only the Mac, so WinStash is updated with its installer.
 - Done: add-ons come back on after a restart or update (prefs in `addons/<id>-prefs.json`), Switch devices are
   reconnected, received files notify, a Public network is reported on Windows, two devices in one spot are pointed out.
 - Tested with a WinStash build of this branch on the laptop (worktree `dev/iStash-seamless` there): the WinStash process
@@ -43,8 +51,12 @@ session worktrees under `.claude/worktrees/` hold nothing unmerged and can be re
   S9+ together, places kept; the phone was linked again 1 s after its app came back.
 - Pins Switch 0.0.8 and View 0.1.4. The laptop's Wi-Fi is Private since 23 Dec, so the Mac reaches it over Wi-Fi.
 - Not tested: pointer, scrolling and files between devices by hand, the received-file notification, Mac to laptop.
-- Next: View 0.1.5 (graphics card encoder; bundles in iView's `dist/`): sign, pin, test through WinStash on the laptop,
-  then ask the owner. GitHub's Mac runners were often busy for over 15 minutes on 22-23 Dec; rerun a job that never started.
+- View 0.1.5 (branch `claude/feat/view-015`): the rebuilt one, Windows sha256 e5c22a08..., Mac unsigned a9bf4ea3.... An
+  earlier 0.1.5 (ebc24a46..., 04484091...) must not ship. Tested through WinStash on the laptop: update from 0.1.4,
+  restart, killing WinStash (its engine ends), and joining while the screen is still: 63-70 fps at 1080p afterwards,
+  nothing lost, 3-13 ms buffer. Both files are pinned; the owner approved merging PR #30.
+  Not tested: Intel and NVIDIA cards.
+- GitHub's Mac runners were often busy for over 15 minutes on 22-23 Dec; rerun a job that never started.
 - Measured with View 0.1.3: laptop to Mac 35-40 fps at 1080p; the laptop's color conversion and encoder are the limit
   (faster in 0.1.4). Wi-Fi median 5 ms, p99 about 55 ms.
 
