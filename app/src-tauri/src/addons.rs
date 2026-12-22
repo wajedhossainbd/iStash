@@ -122,6 +122,7 @@ pub fn addon_action(id: String, action: String, arg: Option<Value>) -> Result<()
         }
         "remove" => {
             share_stop(a.id);
+            end_leftovers(a.id);
             if let Some(app) = installed_app(a.id) {
                 quit(&app);
             }
@@ -229,6 +230,7 @@ fn install(a: &Addon) -> Result<(), String> {
             return Err(format!("{} couldn't be downloaded. Nothing was changed.", a.name));
         }
         share_stop(a.id);
+        end_leftovers(a.id);
         if let Some(app) = installed_app(a.id) {
             quit(&app); // an open old copy is quit first so its files can be replaced
         }
@@ -301,6 +303,7 @@ fn share_start(id: &str, host: &Path) -> Result<(), String> {
         return Ok(());
     }
     share_stop(id); // forget one that ended
+    end_leftovers(id);
     let mut child = cmd(&host.to_string_lossy())
         .arg("--json")
         .stdin(std::process::Stdio::piped())
@@ -356,6 +359,31 @@ fn share_stop(id: &str) {
         let _ = sh.child.wait();
     }
     shares.retain(|(sid, _)| *sid != id);
+}
+
+/// Ends engines of this add-on that outlived the iStash that started them (a crash, a forced quit, an update): View's
+/// keeps running then, holding its port and, on Windows, its files. Only programs in the add-on's own folder count.
+fn end_leftovers(id: &str) {
+    let Some(host) = ADDONS.iter().find(|a| a.id == id).and_then(|a| host_path(a, &installed_app(id)?)) else { return };
+    let mut ended = false;
+    for p in stowaway_core::procs::process_table().iter().filter(|p| runs(&p.cmd, &host)) {
+        let pid = p.pid.to_string();
+        let _ = if cfg!(windows) { cmd("taskkill").args(["/F", "/PID", &pid]).status() } else { cmd("/bin/kill").arg(&pid).status() };
+        ended = true;
+    }
+    if ended {
+        std::thread::sleep(std::time::Duration::from_millis(500)); // its port and files are free a moment later
+    }
+}
+
+/// Whether a process table entry (the program's path on Windows, its command line on a Mac) is this program.
+fn runs(entry: &str, program: &Path) -> bool {
+    let program = program.to_string_lossy();
+    if cfg!(windows) {
+        entry.eq_ignore_ascii_case(&program)
+    } else {
+        entry.strip_prefix(&*program).is_some_and(|rest| rest.is_empty() || rest.starts_with(' '))
+    }
 }
 
 fn share_answer(id: &str, yes: bool) -> Result<(), String> {
@@ -618,6 +646,16 @@ fn quit(app: &Path) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn ends_only_its_own_engines() {
+        let host = Path::new("/x/iStash/addons/iview/iView.app/Contents/MacOS/iview");
+        let path = host.to_string_lossy();
+        assert!(runs(&path, host));
+        assert!(!runs(&format!("{path}-app"), host));
+        assert!(!runs("/Applications/iView.app/Contents/MacOS/iview --json", host));
+        assert_eq!(runs(&format!("{path} --json"), host), !cfg!(windows));
+    }
 
     #[test]
     fn removes_only_its_own_login_entry() {
