@@ -12,6 +12,8 @@ updates installed copies through the app itself.
 - **View 0.1.3**: smoother picture on the same Wi-Fi (steady frame pacing, fewer full-frame refreshes, backs off
   when the network drops packets), and watching from away no longer gets stuck at "Connecting". The viewer window can
   also share its own screen; run either it or Share this screen in iStash, not both.
+- **Switch 0.0.7: reconnects by itself.** A device that sleeps or drops off the network is connected again when it is
+  back. If the device in the middle drops, the pointer returns to this computer.
 - **Switch 0.0.6: several devices at once.** Connect a computer and a phone together and place each one left, right,
   above or below this computer or another device (the phone above the laptop); the pointer moves between all of them.
   The pointer on a Windows laptop no longer creeps on scaled displays, and two-finger trackpad scroll works from Windows.

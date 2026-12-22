@@ -47,9 +47,9 @@ const ADDONS: &[Addon] = &[
         id: "iswitch",
         name: "Switch",
         blurb: "One mouse and keyboard for all your devices. Drag files and copy and paste between them.",
-        version: "0.0.6",
-        mac: ("iswitch-macos-0.0.6.tar.gz", "39d361457bc970f2e73c018ebcf0618d61f802c58b4ff20d345c1912a9aa15ce"),
-        win: ("iswitch-windows-0.0.6.tar.gz", "1fbab8e925571570230de971401852141a0d15e853291ecc0e4b1be8b278e7e8"),
+        version: "0.0.7",
+        mac: ("iswitch-macos-0.0.7.tar.gz", "2442aa01cc8efb49f84c3c4b4366d605c1dfd308dddc65dbc921c9052907e1d3"),
+        win: ("iswitch-windows-0.0.7.tar.gz", "26823195653db7ac0c77738847c5d01e2ae9f64ea63333ea2e6a20135fb2bb97"),
         host: "iswitch-engine",
     },
     Addon {
