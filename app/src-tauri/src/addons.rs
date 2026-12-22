@@ -316,11 +316,29 @@ fn share_start(id: &str, host: &Path) -> Result<(), String> {
             }
         });
     }
+    // Windows lets other devices reach Switch only on a network marked Private.
+    // shortcut: looked up once per start, as PowerShell is slow; ask the Network List Manager if it must stay current.
+    #[cfg(windows)]
+    if id == "iswitch" {
+        let st = state.clone();
+        std::thread::spawn(move || {
+            let out = cmd("powershell").args(["-NoProfile", "-Command", "(Get-NetConnectionProfile).NetworkCategory"]).output();
+            let public = out.is_ok_and(|o| String::from_utf8_lossy(&o.stdout).lines().any(|l| l.trim() == "Public"));
+            st.lock().unwrap()["public"] = json!(public);
+        });
+    }
     let prefs = load_prefs(id);
     if let (Some(stdin), Some(on)) = (child.stdin.as_mut(), prefs.get("clipboard")) {
         use std::io::Write;
         let _ = writeln!(stdin, "{}", json!({ "clipboard": on }));
         state.lock().unwrap()["clipboard"] = on.clone();
+    }
+    // Switch keeps trying devices it was asked for, also ones that are off now, but doesn't remember them itself.
+    if let Some(stdin) = child.stdin.as_mut() {
+        use std::io::Write;
+        for d in prefs["connect"].as_array().into_iter().flatten() {
+            let _ = writeln!(stdin, "{}", json!({ "connect": d }));
+        }
     }
     SHARES.lock().unwrap().push((id, Share { child, state }));
     Ok(())
@@ -382,7 +400,28 @@ fn engine_send(id: &str, cmd: &Value) -> Result<(), String> {
         sh.state.lock().unwrap()["clipboard"] = on.clone();
         save_pref(id, "clipboard", on.clone());
     }
+    let prefs = load_prefs(id);
+    if let Some(wanted) = wanted_after(&prefs["connect"], cmd) {
+        save_pref(id, "connect", wanted);
+    }
     Ok(())
+}
+
+/// The devices to connect on the next start, after the page sent `cmd`; None when it doesn't change them.
+fn wanted_after(now: &Value, cmd: &Value) -> Option<Value> {
+    let mut ids = now.as_array().cloned().unwrap_or_default();
+    let gone = [&cmd["disconnect"], &cmd["forget"]];
+    if cmd["disconnect"] == true {
+        ids.clear();
+    } else if cmd["connect"].is_string() {
+        ids.retain(|i| *i != cmd["connect"]);
+        ids.push(cmd["connect"].clone());
+    } else if gone.iter().any(|g| g.is_string()) {
+        ids.retain(|i| !gone.contains(&i));
+    } else {
+        return None;
+    }
+    Some(Value::Array(ids))
 }
 
 /// Beside the add-on's folder, not in it: an update replaces that folder.
@@ -648,6 +687,13 @@ sleep 30
         assert_eq!(received_note(got), Some(("a b.txt".into(), "Received from WAJED".into())));
         assert_eq!(received_note(r#"{"type":"received","from":"P","paths":["/a","/b"]}"#).unwrap().0, "2 files");
         assert_eq!(received_note(r#"{"type":"received","from":"P","paths":[]}"#), None);
+        let two = wanted_after(&json!(["a"]), &json!({ "connect": "b" })).unwrap();
+        assert_eq!(two, json!(["a", "b"]));
+        assert_eq!(wanted_after(&two, &json!({ "connect": "a" })), Some(json!(["b", "a"])));
+        assert_eq!(wanted_after(&two, &json!({ "disconnect": "a" })), Some(json!(["b"])));
+        assert_eq!(wanted_after(&two, &json!({ "forget": "b" })), Some(json!(["a"])));
+        assert_eq!(wanted_after(&two, &json!({ "disconnect": true })), Some(json!([])));
+        assert_eq!(wanted_after(&two, &json!({ "refresh": true })), None);
         assert!(engine_send("iswitch", &json!({ "rm": "-rf" })).is_err());
         assert!(engine_send("iswitch", &json!({})).is_err());
         assert_eq!(engine_send("iswitch", &json!({ "refresh": true })).unwrap_err(), "It isn't on.");

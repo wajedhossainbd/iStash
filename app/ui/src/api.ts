@@ -157,7 +157,7 @@ export interface State {
     /** canShare: this add-on can share this computer (View); share: that sharing's link, pairing question or code. */
     canShare?: boolean; share?: { on: boolean; url?: string; ask?: { name: string; code: string } | null; code?: { name: string; code: string } | null; last?: string;
       /** Switch's engine: this computer's name, its devices, and whether the mouse is on another device. */
-      name?: string; received?: { from: string; paths: string[] }; remote?: boolean; clipboard?: boolean; progress?: { direction: 'send' | 'receive'; name: string; done: number; total: number } | null; devices?: { id: string; name: string; os: string | null; trusted: boolean; online: boolean; side: 'left' | 'right' | 'above' | 'below'; place?: { side: 'left' | 'right' | 'above' | 'below'; of: string }; controlling: boolean; active?: boolean; controlledBy: boolean }[]; active?: string | null } | null }[];
+      name?: string; /** Windows: the network is marked Public, so other devices can't reach this PC. */ public?: boolean; received?: { from: string; paths: string[] }; remote?: boolean; clipboard?: boolean; progress?: { direction: 'send' | 'receive'; name: string; done: number; total: number } | null; devices?: { id: string; name: string; os: string | null; trusted: boolean; online: boolean; side: 'left' | 'right' | 'above' | 'below'; place?: { side: 'left' | 'right' | 'above' | 'below'; of: string }; controlling: boolean; reconnecting?: boolean; active?: boolean; controlledBy: boolean }[]; active?: string | null } | null }[];
   addonBusy?: string | null;
   addonError?: string | null;
   fingit?: { installed: boolean; running: boolean; canPair: boolean; signed?: boolean; apkQr: string };

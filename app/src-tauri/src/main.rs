@@ -71,6 +71,7 @@ fn open_target(target: &str) -> Result<(), String> {
     let place = match target {
         "login-items" => "ms-settings:startupapps".to_string(),
         "privacy" => "ms-settings:privacy".to_string(),
+        "network" => "ms-settings:network-status".to_string(),
         "accessibility" => "ms-settings:easeofaccess".to_string(),
         "disk-utility" => "diskmgmt.msc".to_string(),
         "system-settings" => "ms-settings:".to_string(),

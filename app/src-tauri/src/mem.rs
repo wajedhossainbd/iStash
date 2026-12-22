@@ -3,7 +3,7 @@
 //! shortcut: the shell samples on its own thread until the agent serves metrics over its socket; then this goes.
 
 #[cfg(windows)]
-pub use crate::win::mem::{bundle, free_bytes};
+pub use crate::win::mem::free_bytes;
 #[cfg(windows)]
 use crate::win::mem::{cores, system_busy, vm_used};
 use serde_json::{json, Value};
