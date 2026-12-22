@@ -6,6 +6,7 @@
 
 use serde_json::{json, Value};
 use std::path::{Path, PathBuf};
+#[cfg(not(windows))]
 use std::process::Command;
 use std::sync::Mutex;
 
