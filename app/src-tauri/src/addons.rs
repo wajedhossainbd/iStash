@@ -142,12 +142,13 @@ fn turn_on(a: &Addon) -> Result<(), String> {
 }
 
 /// Turns on again what was on when iStash last quit, so devices stay reachable after a restart.
-pub fn resume() {
-    std::thread::spawn(|| {
+pub fn resume(app: tauri::AppHandle) {
+    std::thread::spawn(move || {
         settle();
         for a in ADDONS.iter().filter(|a| load_prefs(a.id)["on"] == true && installed_app(a.id).is_some()) {
             let _ = turn_on(a); // a failure shows as "off" on the add-on's page, where it can be tried again
         }
+        let _ = tauri::Emitter::emit(&app, "addons-resumed", ()); // the window may have asked before they were on
     });
 }
 

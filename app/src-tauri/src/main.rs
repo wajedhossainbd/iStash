@@ -343,7 +343,7 @@ fn main() {
         .setup(|app| {
             mem::start();
             engine::start();
-            addons::resume();
+            addons::resume(app.handle().clone());
             island::init(app.handle());
             away::start();
             stay::install(app.handle());
