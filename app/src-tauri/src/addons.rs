@@ -126,6 +126,9 @@ pub fn addon_action(id: String, action: String, arg: Option<Value>) -> Result<()
             }
             std::fs::remove_dir_all(home(a.id)).map_err(|e| format!("{} couldn't be removed: {e}", a.name))?;
             let _ = std::fs::remove_file(prefs_file(a.id));
+            if a.id == "iview" {
+                forget_login();
+            }
             Ok(())
         }
         _ => Err("Unknown add-on action.".into()),
@@ -550,6 +553,31 @@ fn open(app: &Path) -> Result<(), String> {
     r.map(drop).map_err(|e| format!("Couldn't open it: {e}"))
 }
 
+/// iView 0.1.4 and later can open at login. Removing the add-on takes that entry away, but only when it starts the
+/// copy kept here: a separately installed iView keeps its own.
+fn forget_login() {
+    #[cfg(windows)]
+    {
+        const RUN: &str = r"Software\Microsoft\Windows\CurrentVersion\Run";
+        if crate::win::reg_string(RUN, "iView").is_some_and(|v| starts_ours(&v, &home("iview"))) {
+            crate::win::delete_reg(RUN, "iView");
+        }
+    }
+    #[cfg(not(windows))]
+    {
+        let plist = PathBuf::from(std::env::var_os("HOME").unwrap_or_default()).join("Library/LaunchAgents/bd.wajed.iview.plist");
+        if std::fs::read_to_string(&plist).is_ok_and(|v| starts_ours(&v, &home("iview"))) {
+            let _ = std::fs::remove_file(plist);
+        }
+    }
+}
+
+/// Whether a login entry's text names a program inside `dir`.
+fn starts_ours(entry: &str, dir: &Path) -> bool {
+    let dir = format!("{}{}", dir.display(), std::path::MAIN_SEPARATOR);
+    entry.to_lowercase().contains(&dir.to_lowercase())
+}
+
 /// Matches the app's own executable path, so a same-named app elsewhere doesn't count.
 fn is_running(app: &Path) -> bool {
     if cfg!(windows) {
@@ -568,11 +596,25 @@ fn quit(app: &Path) {
         let _ = cmd("/usr/bin/pkill").arg("-f").arg(format!("{}/Contents/MacOS/", app.display())).status();
     }
     std::thread::sleep(std::time::Duration::from_millis(800));
+    // A window minimized at login ignores taskkill, so iView 0.1.4 and later also close when asked this way.
+    if cfg!(windows) && app.ends_with("iview-app.exe") && is_running(app) {
+        let _ = cmd(&app.to_string_lossy()).arg("--quit").spawn();
+        std::thread::sleep(std::time::Duration::from_millis(800));
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn removes_only_its_own_login_entry() {
+        let dir = Path::new("base").join("iview");
+        let ours = dir.join("iView").join("iview-app");
+        assert!(starts_ours(&format!("\"{}\" --login", ours.display()), &dir));
+        assert!(!starts_ours("\"/Applications/iView.app/Contents/MacOS/iview-app\" --login", &dir));
+        assert!(!starts_ours(&format!("{}2", dir.display()), &dir));
+    }
 
     #[test]
     fn reads_only_a_full_hash() {
