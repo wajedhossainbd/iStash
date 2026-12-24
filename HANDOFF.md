@@ -51,6 +51,13 @@ session worktrees under `.claude/worktrees/` hold nothing unmerged and can be re
   S9+ together, places kept; the phone was linked again 1 s after its app came back.
 - Pins Switch 0.0.8 and View 0.1.4. The laptop's Wi-Fi is Private since 23 Dec, so the Mac reaches it over Wi-Fi.
 - Not tested: pointer, scrolling and files between devices by hand, the received-file notification, Mac to laptop.
+- **Next release** (branch `claude/feat/switch-009`): Switch 0.0.9 (dials over the shared network, not a VPN subnet route)
+  and View 0.1.6 (slow links, picture back after the Windows lock screen, opens on Intel Macs). Windows files are pinned;
+  the Mac files are being signed (runs 51492127203 and 51492356375), then pin them. To test through WinStash on the
+  laptop: update, restart, the Switch link in both directions, View's picture, and the lock screen. Ask the owner before merging.
+- WinStash was found closed on the laptop on 24 Dec. Likely cause: the test scripts started it from a scheduled task,
+  which by default ends its program when the laptop goes to battery (the charger was off at 11:08 on 23 Dec). Not
+  proven. The scripts now set `-DontStopIfGoingOnBatteries -ExecutionTimeLimit 0`; a normal start is not affected.
 - View 0.1.5 (branch `claude/feat/view-015`): the rebuilt one, Windows sha256 e5c22a08..., Mac unsigned a9bf4ea3.... An
   earlier 0.1.5 (ebc24a46..., 04484091...) must not ship. Tested through WinStash on the laptop: update from 0.1.4,
   restart, killing WinStash (its engine ends), and joining while the screen is still: 63-70 fps at 1080p afterwards,
