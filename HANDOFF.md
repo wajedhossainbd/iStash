@@ -53,8 +53,10 @@ session worktrees under `.claude/worktrees/` hold nothing unmerged and can be re
 - Not tested: pointer, scrolling and files between devices by hand, the received-file notification, Mac to laptop.
 - **Next release** (branch `claude/feat/switch-009`): Switch 0.0.9 (dials over the shared network, not a VPN subnet route)
   and View 0.1.6 (slow links, picture back after the Windows lock screen, opens on Intel Macs). Windows files are pinned;
-  so are the signed Mac files. The Mac side of View 0.1.6 works from the pinned file. Still to test through WinStash on the
-  laptop: update, restart, the Switch link in both directions, View's picture, and the lock screen. Ask the owner before merging.
+  so are the signed Mac files. The Mac side of View 0.1.6 works from the pinned file. Tested through WinStash on
+  the laptop on 24 Dec: update, restart, killed WinStash, the Switch link to the Mac, View at 64-70 fps, and the picture
+  back after a 3 second lock. Not tested: Switch 0.0.9 on the Mac, the Mac dialing the laptop, pointer and files by hand.
+  Ask the owner before merging PR #31.
 - WinStash was found closed on the laptop on 24 Dec. Likely cause: the test scripts started it from a scheduled task,
   which by default ends its program when the laptop goes to battery (the charger was off at 11:08 on 23 Dec). Not
   proven. The scripts now set `-DontStopIfGoingOnBatteries -ExecutionTimeLimit 0`; a normal start is not affected.
