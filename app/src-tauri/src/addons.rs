@@ -38,7 +38,7 @@ const ADDONS: &[Addon] = &[
         name: "View",
         blurb: "Use another computer, tablet or phone as a monitor for this one, or mirror a screen to it.",
         version: "0.1.6",
-        mac: ("iview-macos-0.1.6.tar.gz", ""),
+        mac: ("iview-macos-0.1.6.tar.gz", "12e8f983199147d6f12d9661edb076f3c9c91e63e41abf2e7caf278a24f7d513"),
         // Windows has no code signing yet; the SHA-256 pin is the check. iview-app.exe sorts before iview.exe, so
         // it is the app that Open starts.
         win: ("iview-windows-0.1.6.tar.gz", "79d7fee2023d131c10c6ac74283d4f31e5efaa695e2d32ed9a0e86391b3b77e0"),
@@ -49,7 +49,7 @@ const ADDONS: &[Addon] = &[
         name: "Switch",
         blurb: "One mouse and keyboard for all your devices. Drag files and copy and paste between them.",
         version: "0.0.9",
-        mac: ("iswitch-macos-0.0.9.tar.gz", ""),
+        mac: ("iswitch-macos-0.0.9.tar.gz", "12e80ebd210303f1aff0fa1130a430a754c9a90571a569f6a4fd0be85a66652f"),
         win: ("iswitch-windows-0.0.9.tar.gz", "6c4c1367246c7a2b8638e337f30a3137a5608d640c064856767da2e73a4e2363"),
         host: "iswitch-engine",
     },
