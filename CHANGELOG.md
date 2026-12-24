@@ -9,6 +9,9 @@ updates installed copies through the app itself.
 - **Switch and View come back on by themselves** when iStash or WinStash starts again, or after an update, if they were
   on. They stay off once you turn them off.
 - **Files received through Switch** show a notification, and the Switch page can show the last one in Finder or Explorer.
+- **View 0.1.6**: less lag on a slow link, the picture comes back after the Windows lock screen or a Windows permission
+  prompt, and View opens on Intel Macs.
+- **Switch 0.0.9**: connects straight over your own Wi-Fi even when a VPN such as Tailscale offers a longer way round.
 - **View 0.1.5**: a Windows computer uses its graphics card to send its screen when it can, so the picture stays smooth
   while the computer is busy. View's engine also closes with iStash.
 - **View 0.1.4**: about 60 frames a second from a Windows laptop (it was 40), a quicker first picture after the screen

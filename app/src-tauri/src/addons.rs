@@ -37,20 +37,20 @@ const ADDONS: &[Addon] = &[
         id: "iview",
         name: "View",
         blurb: "Use another computer, tablet or phone as a monitor for this one, or mirror a screen to it.",
-        version: "0.1.5",
-        mac: ("iview-macos-0.1.5.tar.gz", "ebb6f36f8b4d9ce4b00c5d2fba3b102c6d852d905da1a806d185a742a0960f98"),
+        version: "0.1.6",
+        mac: ("iview-macos-0.1.6.tar.gz", ""),
         // Windows has no code signing yet; the SHA-256 pin is the check. iview-app.exe sorts before iview.exe, so
         // it is the app that Open starts.
-        win: ("iview-windows-0.1.5.tar.gz", "e5c22a0827b9d9b70a63269f292edf624396984b4d665ad56599d3b2be955492"),
+        win: ("iview-windows-0.1.6.tar.gz", "79d7fee2023d131c10c6ac74283d4f31e5efaa695e2d32ed9a0e86391b3b77e0"),
         host: "iview",
     },
     Addon {
         id: "iswitch",
         name: "Switch",
         blurb: "One mouse and keyboard for all your devices. Drag files and copy and paste between them.",
-        version: "0.0.8",
-        mac: ("iswitch-macos-0.0.8.tar.gz", "0a4fae3a07db74440fbfba1dd2bc4a08c39b1d14c21b71c527d10a413b4e515e"),
-        win: ("iswitch-windows-0.0.8.tar.gz", "e9243dd632b287d504f6b481923be02576b09a1219e37eca95951a379f280ffa"),
+        version: "0.0.9",
+        mac: ("iswitch-macos-0.0.9.tar.gz", ""),
+        win: ("iswitch-windows-0.0.9.tar.gz", "6c4c1367246c7a2b8638e337f30a3137a5608d640c064856767da2e73a4e2363"),
         host: "iswitch-engine",
     },
     Addon {
