@@ -32,6 +32,7 @@ objc2-app-kit = { version = "0.3", features = ["NSWorkspace", "NSImage", "NSImag
 # WinStash (the Windows build of this app).
 [target.'cfg(windows)'.dependencies]
 tauri-plugin-notification = "2"
+tauri-plugin-single-instance = "2"
 png = "0.18"
 windows-sys = { version = "0.61", features = [
   "Win32_Devices_DeviceAndDriverInstallation",
