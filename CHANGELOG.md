@@ -5,6 +5,10 @@ updates installed copies through the app itself.
 
 ## Unreleased
 
+### Fixed
+- **WinStash sees new versions.** Settings shows a Download button for the new installer; before, checking for updates
+  failed with "couldn't reach its update page" whenever there was one.
+
 ### Added
 - **Switch and View come back on by themselves** when iStash or WinStash starts again, or after an update, if they were
   on. They stay off once you turn them off.

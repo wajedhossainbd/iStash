@@ -20,6 +20,14 @@ Branches: only `main`. Pull requests 1–4 are merged; 5 was closed as a duplica
 session worktrees under `.claude/worktrees/` hold nothing unmerged and can be removed. Start new work on a branch from
 `main`.
 
+## Beta (owner's decision, 26 Dec 2026)
+- Launch as a beta first, without an Apple Developer ID. README and the install guide say beta and cover Windows.
+- WinStash's update check failed whenever a newer version existed: `latest.json` has no Windows entry. It now reads the
+  version from the Mac entry and offers the installer's download. Not yet tried in a running WinStash.
+- Better, needs the owner's yes (it changes `release.yml`): sign the Windows installer with the updater key and add
+  `windows-x86_64` to `latest.json`, so WinStash updates itself.
+- Still to do by hand before inviting testers: Switch 0.0.10 between Mac, laptop and phone, files, and Phone unlock.
+
 ## Built-in add-ons (since 16 Dec 2026, merged)
 - Owner: an iStash user must not install View/Switch/Remote as separate apps. Add-ons are added inside iStash, get
   their own sidebar page, and live in `~/Library/Application Support/iStash/addons` (old installs move on start).

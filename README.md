@@ -7,13 +7,15 @@
 iStash moves heavy app data to an external drive and leaves a link in its place,
 so your apps carry on as if nothing moved.
 
+**Beta.** Free to use and in daily use by its author. Please [report anything that goes wrong](https://github.com/wajedhossainbd/iStash/issues).
+
 [![Latest release](https://img.shields.io/github/v/release/wajedhossainbd/iStash?label=release&color=C8FF3D&labelColor=15171B)](https://github.com/wajedhossainbd/iStash/releases/latest)
 ![macOS 14+](https://img.shields.io/badge/macOS-14%2B-F2F4F5?labelColor=15171B)
 ![Apple Silicon](https://img.shields.io/badge/Apple%20Silicon-M1%20and%20later-F2F4F5?labelColor=15171B)
 ![Download 3 MB](https://img.shields.io/badge/download-3%20MB-F2F4F5?labelColor=15171B)
 [![License: GPL 3.0](https://img.shields.io/badge/license-GPL%203.0-F2F4F5?labelColor=15171B)](LICENSE)
 
-[**Download for Mac**](https://github.com/wajedhossainbd/iStash/releases/latest/download/iStash.dmg) · [Install guide](docs/INSTALL.md) · [Why iStash](#what-istash-does-differently) · [Features](#features) · [Changelog](CHANGELOG.md)
+[**Download for Mac**](https://github.com/wajedhossainbd/iStash/releases/latest/download/iStash.dmg) · [**Download for Windows**](https://github.com/wajedhossainbd/iStash/releases/latest/download/WinStash-setup.exe) · [Install guide](docs/INSTALL.md) · [Why iStash](#what-istash-does-differently) · [Features](#features) · [Changelog](CHANGELOG.md)
 
 [![Buy me a coffee](https://img.shields.io/badge/Buy%20me%20a%20coffee-FFDD00?style=for-the-badge&logo=buymeacoffee&logoColor=000000)](https://supportkori.com/wajed)
 
@@ -194,16 +196,23 @@ Get [**iStash.dmg**](https://github.com/wajedhossainbd/iStash/releases/latest/do
 > xattr -d com.apple.quarantine ~/Downloads/iStash.dmg
 > ```
 
+### Windows (WinStash)
+
+WinStash is the same app for 64-bit Windows, tested on Windows 11. It moves app data to an NTFS drive.
+
+1. Download [**WinStash-setup.exe**](https://github.com/wajedhossainbd/iStash/releases/latest/download/WinStash-setup.exe) and open it.
+2. It isn't code-signed yet, so Windows may say **"Windows protected your PC"**. Click **More info**, then **Run anyway**.
+
 ### Updates
 
 iStash checks for a new version at launch and every six hours. When one is ready, Settings shows an **Update**
-button; iStash installs it and restarts.
+button; iStash installs it and restarts. WinStash shows a **Download** button instead: open the installer it downloads.
 
 ## Privacy and safety
 
 - **Never touched:** Documents, Desktop, iCloud Drive, Photos, Mail and app sandboxes.
-- **No account, no analytics.** iStash goes online only to check for updates, for speed tests you start, and to
-  download Fingit when you set up Phone unlock (checked against a fixed checksum before it runs).
+- **No account, no analytics.** iStash goes online only to check for updates, for speed tests you start, to download an
+  add-on you add (checked against a fixed checksum before it runs), and to reach your own devices while an add-on is on.
 - **Drives:** APFS or Mac OS Extended. exFAT and FAT can't hold links safely, so iStash won't use them.
 - **Cleaning** deletes for good, never touches folders moved to a drive or macOS's own caches, and always shows what
   it will remove first.
