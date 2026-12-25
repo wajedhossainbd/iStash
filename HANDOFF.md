@@ -51,10 +51,22 @@ session worktrees under `.claude/worktrees/` hold nothing unmerged and can be re
   S9+ together, places kept; the phone was linked again 1 s after its app came back.
 - Pins Switch 0.0.8 and View 0.1.4. The laptop's Wi-Fi is Private since 23 Dec, so the Mac reaches it over Wi-Fi.
 - Not tested: pointer, scrolling and files between devices by hand, the received-file notification, Mac to laptop.
+- **Next release** (branch `claude/feat/switch-009`): Switch 0.0.9 (dials over the shared network, not a VPN subnet route)
+  and View 0.1.6 (slow links, picture back after the Windows lock screen, opens on Intel Macs). Windows files are pinned;
+  so are the signed Mac files. The Mac side of View 0.1.6 works from the pinned file. Tested through WinStash on
+  the laptop on 24 Dec: update, restart, killed WinStash, the Switch link to the Mac, View at 64-70 fps, and the picture
+  back after a 3 second lock. Not tested: Switch 0.0.9 on the Mac, the Mac dialing the laptop, pointer and files by hand.
+  Ask the owner before merging PR #31.
+- WinStash was found closed on the laptop on 24 Dec. Likely cause: the test scripts started it from a scheduled task,
+  which by default ends its program when the laptop goes to battery (the charger was off at 11:08 on 23 Dec). Not
+  proven. The scripts now set `-DontStopIfGoingOnBatteries -ExecutionTimeLimit 0`; a normal start is not affected.
 - View 0.1.5 (branch `claude/feat/view-015`): the rebuilt one, Windows sha256 e5c22a08..., Mac unsigned a9bf4ea3.... An
   earlier 0.1.5 (ebc24a46..., 04484091...) must not ship. Tested through WinStash on the laptop: update from 0.1.4,
   restart, killing WinStash (its engine ends), and joining while the screen is still: 63-70 fps at 1080p afterwards,
-  nothing lost, 3-13 ms buffer. Both files are pinned; the owner approved merging PR #30.
+  nothing lost, 3-13 ms buffer. Released as 0.1.100 (PR #30, 23 Dec); the Mac and
+  the laptop run it with View 0.1.5 and Switch 0.0.8. PR #30 was merged before its Mac check had run (no runner);
+  the release job then ran the same checks and passed. Before merging, read each check's result: `gh pr checks`
+  exited 0 although one had failed. A signing or check job that gets no runner: start a new run, not a rerun.
   Not tested: Intel and NVIDIA cards.
 - GitHub's Mac runners were often busy for over 15 minutes on 22-23 Dec; rerun a job that never started.
 - Measured with View 0.1.3: laptop to Mac 35-40 fps at 1080p; the laptop's color conversion and encoder are the limit
