@@ -11,6 +11,7 @@ updates installed copies through the app itself.
 - **Files received through Switch** show a notification, and the Switch page can show the last one in Finder or Explorer.
 - **View 0.1.6**: less lag on a slow link, the picture comes back after the Windows lock screen or a Windows permission
   prompt, and View opens on Intel Macs.
+- **Switch 0.0.10** on Windows: the pointer no longer gets stuck in a corner of the other device.
 - **Switch 0.0.9**: connects straight over your own Wi-Fi even when a VPN such as Tailscale offers a longer way round.
 - **View 0.1.5**: a Windows computer uses its graphics card to send its screen when it can, so the picture stays smooth
   while the computer is busy. View's engine also closes with iStash.
@@ -28,6 +29,8 @@ updates installed copies through the app itself.
   which iStash remembers, and shows progress while files are sent or received.
 
 ### Changed
+- iStash uses far less power in the background: the edge widget no longer redraws all day, and the closed menu bar
+  panel stops reading.
 - **Add-ons are part of iStash now.** Adding one gives it its own page in the sidebar, and it is kept inside iStash's
   data instead of in Applications. View and Switch that were already added move there by themselves.
 
