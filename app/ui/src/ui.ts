@@ -7,6 +7,8 @@ export const list = (xs: string[]) => (xs.length < 2 ? xs.join('') : `${xs.slice
 const GB = 1e9;
 /** Bytes as decimal GB, like Finder. */
 export const gb = (n: number) => `${Math.abs(n) >= 100 * GB ? Math.round(n / GB) : (n / GB).toFixed(1)} GB`;
+/** Bytes in the unit that fits, for files on their way. */
+export const size = (n: number) => (n >= GB ? gb(n) : n >= 1e6 ? `${Math.round(n / 1e6)} MB` : `${Math.ceil(n / 1e3)} KB`);
 export const tb = (n: number) => (n >= 1e12 ? `${+(n / 1e12).toFixed(1)} TB` : gb(n));
 export const day = (ms: number) => new Date(ms).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
 export const clock = (ms: number) => new Date(ms).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });

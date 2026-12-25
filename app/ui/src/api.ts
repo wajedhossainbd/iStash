@@ -4,6 +4,7 @@
 // Units: bytes for sizes, bytes/s for rates, unix milliseconds for times.
 
 import { createReal } from './real.ts';
+import { WIN } from './ui.ts';
 
 export type Verdict = 'move' | 'setting' | 'refused' | 'stowed';
 export type Cable = 'blue' | 'orange' | 'violet' | 'green' | 'pink' | 'teal';
@@ -155,9 +156,15 @@ export interface State {
   /** The i* family add-ons (iView, iSwitch, iRemote): available = a bundle exists for this system. */
   addons?: { id: string; name: string; blurb: string; version: string; available: boolean; installed: boolean; running: boolean;
     /** canShare: this add-on can share this computer (View); share: that sharing's link, pairing question or code. */
-    canShare?: boolean; share?: { on: boolean; url?: string; ask?: { name: string; code: string } | null; code?: { name: string; code: string } | null; last?: string;
+    canShare?: boolean; /** View: paired devices may also use this computer's mouse and keyboard. */ control?: boolean;
+    share?: { on: boolean; /** Its engine stopped by itself; `last` may say why. */ ended?: boolean; /** macOS doesn't let it use the mouse and keyboard. */ noAccess?: boolean; url?: string;
+      /** View: devices that may open this screen, and in how many windows each has it open now. */
+      paired?: { id: string; name: string; watching: number }[];
+      /** Switch: the last copy that arrived from another device. */
+      arrived?: { from: string; what: 'text' | 'picture' | 'files'; count: number; at: number };
+      ask?: { name: string; code: string } | null; code?: { name: string; code: string } | null; last?: string;
       /** Switch's engine: this computer's name, its devices, and whether the mouse is on another device. */
-      name?: string; /** Windows: the network is marked Public, so other devices can't reach this PC. */ public?: boolean; received?: { from: string; paths: string[] }; remote?: boolean; clipboard?: boolean; progress?: { direction: 'send' | 'receive'; name: string; done: number; total: number } | null; devices?: { id: string; name: string; os: string | null; trusted: boolean; online: boolean; side: 'left' | 'right' | 'above' | 'below'; place?: { side: 'left' | 'right' | 'above' | 'below'; of: string }; controlling: boolean; reconnecting?: boolean; active?: boolean; controlledBy: boolean }[]; active?: string | null } | null }[];
+      name?: string; /** Windows: the network is marked Public, so other devices can't reach this PC. */ public?: boolean; received?: { from: string; paths: string[] }; remote?: boolean; clipboard?: boolean; progress?: { direction: 'send' | 'receive'; name: string; done: number; total: number; clipboard?: boolean; at?: number } | null; devices?: { id: string; name: string; os: string | null; trusted: boolean; online: boolean; side: 'left' | 'right' | 'above' | 'below'; place?: { side: 'left' | 'right' | 'above' | 'below'; of: string }; controlling: boolean; reconnecting?: boolean; active?: boolean; controlledBy: boolean }[]; active?: string | null } | null }[];
   addonBusy?: string | null;
   addonError?: string | null;
   fingit?: { installed: boolean; running: boolean; canPair: boolean; signed?: boolean; apkQr: string };
@@ -239,7 +246,7 @@ export interface Api {
   /** Phone unlock: install (also updates) and remove ask for the password and run Fingit's own scripts. */
   fingit(action: 'install' | 'remove'): Promise<void>;
   /** Add-ons: install (also updates) downloads and checks the bundle; open starts it; remove deletes the app. */
-  addon(id: string, action: 'install' | 'open' | 'remove' | 'share' | 'unshare' | 'pair-yes' | 'pair-no' | 'send' | 'send-files' | 'show-received', arg?: unknown): Promise<void>;
+  addon(id: string, action: 'install' | 'open' | 'remove' | 'share' | 'unshare' | 'pair-yes' | 'pair-no' | 'send' | 'send-files' | 'show-received' | 'control', arg?: unknown): Promise<void>;
   /** Pairing: the Mac login password goes to Fingit's daemon, which answers with the pairing QR code (SVG). */
   fingitPairStart(password: string): Promise<string>;
   /** Resolves with the phone's name once it has paired; rejects on timeout or Cancel. */
@@ -320,7 +327,40 @@ const GB = 1e9;
 const DAY = 864e5;
 const at = (s: string) => new Date(`${s} 2026 12:00`).getTime();
 
-export type Scenario = 'normal' | 'loading' | 'empty' | 'error' | 'noaccess' | 'unreadable';
+export type Scenario = 'normal' | 'loading' | 'empty' | 'error' | 'noaccess' | 'unreadable' | keyof typeof ADDON_STATES;
+
+type Addon = NonNullable<State['addons']>[number];
+type Share = NonNullable<Addon['share']>;
+type Device = NonNullable<Share['devices']>[number];
+const ME = WIN ? 'Desk PC' : 'Desk Mac';
+const device = (id: string, name: string, os: string, side: Device['side'], o: Partial<Device> = {}): Device =>
+  ({ id, name, os, side, trusted: true, online: true, controlling: true, controlledBy: false, ...o });
+const LAPTOP = device('w1', 'Laptop', 'Windows', 'left'), PHONE = device('p7', 'Pixel 7', 'Android', 'below'), MINI = device('m1', 'Mac mini', 'macOS', 'right');
+const LINK = 'https://192.0.2.20:47900/';
+/** `?mock=<name>`: a designed state of the Switch or View page (open #/addons/iswitch or #/addons/iview). */
+export const ADDON_STATES = {
+  'switch-off': { on: false },
+  'switch-none': { on: true, name: ME, devices: [] },
+  'switch-found': { on: true, name: ME, devices: [{ ...LAPTOP, trusted: false, controlling: false }, { ...PHONE, trusted: false, controlling: false }] },
+  'switch-pair': { on: true, name: ME, ask: { name: 'Pixel 7', code: '204913' }, devices: [{ ...PHONE, trusted: false, controlling: false }] },
+  'switch-one': { on: true, name: ME, devices: [LAPTOP], arrived: { from: 'Laptop', what: 'text', count: 1, at: Date.now() } },
+  'switch-three': { on: true, name: ME, remote: true, active: 'w1', devices: [{ ...LAPTOP, active: true }, { ...PHONE, place: { side: 'above', of: 'w1' }, controlledBy: true }, MINI], arrived: { from: 'Pixel 7', what: 'picture', count: 1, at: Date.now() - 5 * 60e3 } },
+  'switch-lost': { on: true, name: ME, last: 'Lost the connection to Laptop, trying again', devices: [{ ...LAPTOP, online: false, controlling: false, reconnecting: true }, { ...PHONE, online: false, controlling: false }] },
+  'switch-denied': { on: true, name: ME, noAccess: true, devices: [LAPTOP] },
+  'switch-public': { on: true, name: ME, public: true, devices: [] },
+  'switch-copying': { on: true, name: ME, devices: [LAPTOP, PHONE], progress: { direction: 'receive', name: 'Trip/holiday film.mov', done: 420e6, total: 1.2e9, clipboard: true, at: Date.now() }, arrived: { from: 'Laptop', what: 'files', count: 3, at: Date.now() - 40 * 60e3 } },
+  'switch-received': { on: true, name: ME, devices: [LAPTOP], received: { from: 'Laptop', paths: ['/Users/me/Downloads/iSwitch/invoice.pdf'] } },
+  'switch-clipoff': { on: true, name: ME, clipboard: false, devices: [LAPTOP], arrived: { from: 'Laptop', what: 'text', count: 1, at: Date.now() } },
+  'switch-ended': { on: false, ended: true, last: 'iSwitch is already running on this computer (maybe inside iStash or WinStash)' },
+  'view-off': { on: false },
+  'view-viewer': { on: false },
+  'view-none': { on: true, url: LINK },
+  'view-ask': { on: true, url: LINK, ask: { name: 'Laptop', code: '482913' } },
+  'view-watched': { on: true, url: LINK, paired: [{ id: 'a', name: 'Laptop', watching: 1 }, { id: 'b', name: 'Pixel 7', watching: 0 }] },
+  'view-control': { on: true, url: LINK, paired: [{ id: 'a', name: 'Laptop', watching: 1 }, { id: 'b', name: 'Pixel 7', watching: 0 }] },
+  'view-denied': { on: true, noAccess: true, url: LINK, paired: [{ id: 'a', name: 'Laptop', watching: 1 }] },
+  'view-ended': { on: false, ended: true, last: 'Another copy of View is already sharing this screen. Close the iView window and try again.' },
+} satisfies Record<string, Share>;
 
 export function mockState(now = Date.now()): State {
   const drives: Drive[] = [
@@ -365,7 +405,7 @@ export function mockState(now = Date.now()): State {
     settings: { onboarded: false, theme: 'dark', login: true, menubar: true, dryRun: true, warnAt: 30, ejectGuard: true, updates: true, defaultDrive: null, cleanEvery: 'off', cleanAge: 7, widget: 'off', widgetSide: 'right', island: true, islandGlow: 'amber', islandSecs: 5, cleanKinds: ['caches', 'logs', 'temp'] },
     permissions: { volumes: false, notify: false },
     addons: [
-      { id: 'iview', name: 'View', blurb: 'Use another computer, tablet or phone as a monitor for this one, or mirror a screen to it.', version: '0.4.0', available: true, installed: true, running: false, canShare: true, share: { on: false } },
+      { id: 'iview', name: 'View', blurb: 'See and control your other computers from here, and let them use this one.', version: '0.4.0', available: true, installed: true, running: false, canShare: true, share: { on: false } },
       { id: 'iswitch', name: 'Switch', blurb: 'One mouse and keyboard for all your devices. Drag files and copy and paste between them.', version: '0.9.0', available: true, installed: false, running: false },
       { id: 'iremote', name: 'Remote', blurb: 'See and control another computer from anywhere, with zoom, from a computer or a phone.', version: '', available: false, installed: false, running: false },
     ],
@@ -413,6 +453,10 @@ export function createMock(scenario: Scenario = 'normal', onboarded = scenario !
   if (scenario === 'noaccess') s.permissions.volumes = false;
   if (scenario === 'unreadable') s.drives[0].problem = 'macOS reports the disk needs First Aid.';
   if (scenario === 'loading') { s.scan = { running: true, checked: 1284 }; s.forecast = null; }
+  if (scenario in ADDON_STATES) {
+    const a = s.addons!.find((x) => x.id === (scenario.startsWith('switch-') ? 'iswitch' : 'iview'))!;
+    Object.assign(a, { installed: true, canShare: true, running: scenario === 'view-viewer', control: scenario === 'view-control' || scenario === 'view-denied', share: ADDON_STATES[scenario as keyof typeof ADDON_STATES] });
+  }
   let helperUp = scenario !== 'error';
   const subs = new Set<(s: State) => void>();
   const emit = () => subs.forEach((fn) => fn(structuredClone(s)));
@@ -520,18 +564,18 @@ export function createMock(scenario: Scenario = 'normal', onboarded = scenario !
       const a = s.addons!.find((x) => x.id === id)!;
       s.addonBusy = id; emit(); await ok(); s.addonBusy = null;
       if (action === 'install') a.installed = true; else if (action === 'remove') a.installed = a.running = false;
-      else if (action === 'share' && id === 'iswitch') a.share = { on: true, name: 'MacBook Pro', remote: false, ask: { name: 'Pixel 7', code: '204913' }, devices: [
-        { id: 'w1', name: 'WAJED', os: 'Windows', trusted: true, online: true, side: 'left', controlling: false, controlledBy: false },
-        { id: 'p7', name: 'Pixel 7', os: 'Android', trusted: false, online: true, side: 'right', controlling: false, controlledBy: false }] };
-      else if (action === 'share') a.share = { on: true, url: 'https://192.168.0.122:47900/', ask: { name: 'WAJED', code: '482913' } };
+      else if (action === 'share' && id === 'iswitch') a.share = structuredClone({ ...ADDON_STATES['switch-pair'], devices: ADDON_STATES['switch-found'].devices });
+      else if (action === 'share') a.share = structuredClone(ADDON_STATES['view-ask']);
+      else if (action === 'control') a.control = arg as boolean;
       else if (action === 'send') { const c = arg as Record<string, string>, d = a.share?.devices ?? [];
         if (c.connect) { const x = d.find((x) => x.id === c.connect)!; x.controlling = true; d.forEach((y) => { y.active = y === x; }); a.share!.active = x.id; a.share!.remote = true; }
         if (c.disconnect) { d.forEach((x) => { if (c.disconnect === true as unknown || x.id === c.disconnect) x.controlling = x.active = false; }); if (!d.some((x) => x.controlling)) { a.share!.active = null; a.share!.remote = false; } }
+        if (c.forget) { a.share!.devices = d.filter((x) => x.id !== c.forget); a.share!.paired = a.share!.paired?.filter((x) => x.id !== c.forget); }
         if (c.place) d.find((x) => x.id === c.place)!.place = { side: c.side as 'left', of: c.of };
         if ('clipboard' in c) a.share!.clipboard = c.clipboard as unknown as boolean; }
-      else if (action === 'send-files') a.share = { ...a.share!, progress: { direction: 'send', name: '/Users/me/Movies/trip.mov', done: 420e6, total: 1.2e9 } };
+      else if (action === 'send-files') a.share = { ...a.share!, progress: { direction: 'send', name: '/Users/me/Movies/trip.mov', done: 420e6, total: 1.2e9, at: Date.now() } };
       else if (action === 'unshare') a.share = { on: false };
-      else if (action.startsWith('pair-')) a.share = { ...a.share!, ask: null, last: action === 'pair-yes' ? 'Paired: WAJED' : 'Declined.' };
+      else if (action.startsWith('pair-')) a.share = { ...a.share!, ask: null, last: action === 'pair-yes' ? `Paired: ${a.share?.ask?.name}` : 'Declined.' };
       else a.running = true;
       emit();
     },

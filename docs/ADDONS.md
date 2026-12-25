@@ -5,8 +5,8 @@ iStash (Mac) and WinStash (Windows) host the family's other apps as add-ons, on 
 | Add-on | What it does | How iStash runs it |
 |---|---|---|
 | Phone unlock (Fingit) | Unlock this computer with an Android phone's fingerprint | Installs Fingit's service with admin rights (`fingit.rs`) |
-| View (iView / WinView) | Use another device as a monitor for this one, or mirror a screen | Runs `iview --json` for sharing (`addons.rs`) |
-| Switch (iSwitch / WinSwitch) | One mouse and keyboard for every device; files and copy/paste across them | Opens its window for now; a headless engine is requested |
+| View (iView / WinView) | See and control another computer, and let others use this one | Runs `iview --json` for sharing, with `--control` when the user allows it (`addons.rs`); the viewer opens its own window |
+| Switch (iSwitch / WinSwitch) | One mouse and keyboard for every device; files and copy/paste across them | Runs `iswitch-engine --json` (`addons.rs`) |
 | Remote (iRemote / WinRemote) | See and control another computer from anywhere | Not published yet |
 
 **An add-on is a part of iStash, not a separate app (owner, 16 Dec 2026).** The user adds it on the Add-ons page;

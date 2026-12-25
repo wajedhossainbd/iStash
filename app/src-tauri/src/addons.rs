@@ -36,7 +36,7 @@ const ADDONS: &[Addon] = &[
     Addon {
         id: "iview",
         name: "View",
-        blurb: "Use another computer, tablet or phone as a monitor for this one, or mirror a screen to it.",
+        blurb: "See and control your other computers from here, and let them use this one.",
         version: "0.1.6",
         mac: ("iview-macos-0.1.6.tar.gz", "12e8f983199147d6f12d9661edb076f3c9c91e63e41abf2e7caf278a24f7d513"),
         // Windows has no code signing yet; the SHA-256 pin is the check. iview-app.exe sorts before iview.exe, so
@@ -86,14 +86,16 @@ pub fn addons_status() -> Value {
                 let host = app.as_deref().and_then(|p| host_path(a, p));
                 json!({ "id": a.id, "name": a.name, "blurb": a.blurb, "version": a.version,
                     "available": !bundle(a).1.is_empty(), "installed": app.is_some(), "running": running,
-                    "canShare": host.is_some(), "share": host.map(|_| share_state(a.id)) })
+                    "canShare": host.is_some(), "share": host.map(|_| share_state(a.id)),
+                    "control": a.id == "iview" && load_prefs(a.id)["control"] == true })
             })
             .collect(),
     )
 }
 
 /// "install" (also updates), "open", "remove", "share"/"unshare" (start or stop its engine), "pair-yes"/"pair-no",
-/// or "send" with `arg` as a command for the engine.
+/// "control" (View: whether paired devices may also use the mouse and keyboard; `arg` is a bool), or "send" with `arg`
+/// as a command for the engine.
 #[tauri::command(async)]
 pub fn addon_action(id: String, action: String, arg: Option<Value>) -> Result<(), String> {
     let a = ADDONS.iter().find(|a| a.id == id).ok_or("Unknown add-on.")?;
@@ -108,6 +110,16 @@ pub fn addon_action(id: String, action: String, arg: Option<Value>) -> Result<()
         "unshare" => {
             save_pref(a.id, "on", json!(false));
             share_stop(a.id);
+            Ok(())
+        }
+        "control" if a.id == "iview" => {
+            let on = arg.and_then(|v| v.as_bool()).ok_or("Unknown setting.")?;
+            save_pref(a.id, "control", json!(on));
+            // A new start, not only for new viewers: whoever is watching must lose control at once when it goes off.
+            if share_state(a.id)["on"] == true {
+                share_stop(a.id);
+                turn_on(a)?;
+            }
             Ok(())
         }
         "show-received" => show_received(a.id),
@@ -292,6 +304,7 @@ fn share_state(id: &str) -> Value {
     let mut v = sh.state.lock().unwrap().clone();
     v["on"] = json!(on);
     if !on {
+        v["ended"] = json!(true); // by itself: turning it off forgets it
         v["ask"] = Value::Null;
     }
     v
@@ -304,8 +317,10 @@ fn share_start(id: &str, host: &Path) -> Result<(), String> {
     }
     share_stop(id); // forget one that ended
     end_leftovers(id);
+    let prefs = load_prefs(id);
     let mut child = cmd(&host.to_string_lossy())
         .arg("--json")
+        .args((id == "iview" && prefs["control"] == true).then_some("--control"))
         .stdin(std::process::Stdio::piped())
         .stdout(std::process::Stdio::piped())
         .stderr(std::process::Stdio::piped())
@@ -335,7 +350,6 @@ fn share_start(id: &str, host: &Path) -> Result<(), String> {
             st.lock().unwrap()["public"] = json!(public);
         });
     }
-    let prefs = load_prefs(id);
     if let (Some(stdin), Some(on)) = (child.stdin.as_mut(), prefs.get("clipboard")) {
         use std::io::Write;
         let _ = writeln!(stdin, "{}", json!({ "clipboard": on }));
@@ -409,7 +423,7 @@ fn pick_files() -> Result<Vec<String>, String> {
         cmd("powershell").args(["-NoProfile", "-STA", "-Command",
             "Add-Type -AssemblyName System.Windows.Forms; $d = New-Object System.Windows.Forms.OpenFileDialog; $d.Multiselect = $true; if ($d.ShowDialog() -eq 'OK') { $d.FileNames }"]).output()
     } else {
-        cmd("/usr/bin/osascript").args(["-e", "set fs to choose file with prompt \"Send to the device this Mac controls\" with multiple selections allowed",
+        cmd("/usr/bin/osascript").args(["-e", "set fs to choose file with prompt \"Send to your connected device\" with multiple selections allowed",
             "-e", "set o to \"\"", "-e", "repeat with f in fs", "-e", "set o to o & POSIX path of f & linefeed", "-e", "end repeat", "-e", "o"]).output()
     }
     .map_err(|e| format!("Couldn't show the file picker: {e}"))?;
@@ -433,8 +447,12 @@ fn engine_send(id: &str, cmd: &Value) -> Result<(), String> {
         sh.state.lock().unwrap()["clipboard"] = on.clone();
         save_pref(id, "clipboard", on.clone());
     }
-    let prefs = load_prefs(id);
-    if let Some(wanted) = wanted_after(&prefs["connect"], cmd) {
+    if id == "iview" {
+        // View doesn't confirm a forgotten device.
+        if let Some(list) = sh.state.lock().unwrap()["paired"].as_array_mut() {
+            list.retain(|d| d["id"] != cmd["forget"]);
+        }
+    } else if let Some(wanted) = wanted_after(&load_prefs(id)["connect"], cmd) {
         save_pref(id, "connect", wanted);
     }
     Ok(())
@@ -493,9 +511,17 @@ fn show_received(id: &str) -> Result<(), String> {
     r.map(drop).map_err(|e| format!("Couldn't show it: {e}"))
 }
 
-/// What the user set for this add-on in iStash: "on", and Switch's "clipboard". Up to 0.1.83 it sat in the add-on's folder.
+/// What the user set for this add-on in iStash: "on", Switch's "clipboard" and "connect", View's "control". Up to 0.1.83 it sat in the add-on's folder.
 fn load_prefs(id: &str) -> Value {
     std::fs::read_to_string(prefs_file(id)).or_else(|_| std::fs::read_to_string(home(id).join("istash-prefs.json"))).ok().and_then(|t| serde_json::from_str(&t).ok()).unwrap_or(json!({}))
+}
+
+/// How both engines say, in a notice or on stderr, that macOS doesn't let them use the mouse and keyboard.
+// shortcut: matched by its words; use an event of its own once the engines send one.
+const NO_ACCESS: &str = "Privacy & Security > Accessibility";
+
+fn now_ms() -> u64 {
+    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_millis() as u64)
 }
 
 /// Keeps what the page shows from Switch's engine events (keyed "type"): devices, a pairing code, and notices.
@@ -508,16 +534,30 @@ fn read_switch_line(st: &mut Value, e: &Value) {
             if linked(e) > linked(st) {
                 st["last"] = Value::Null;
             }
+            let any = |k: &str| e["devices"].as_array().is_some_and(|d| d.iter().any(|d| d[k] == true));
+            if !any("controlling") && !any("controlledBy") {
+                st["progress"] = Value::Null; // the link it ran over is gone
+            }
             st["devices"] = e["devices"].clone();
             st["active"] = e["active"].clone();
         }
         "pair" => st["ask"] = json!({ "name": e["name"], "code": e["code"] }),
         "remote" => st["remote"] = e["on"].clone(),
-        "notice" => st["last"] = e["text"].clone(),
+        "notice" if e["text"].as_str().is_some_and(|t| t.contains(NO_ACCESS)) => st["noAccess"] = json!(true),
+        "notice" => {
+            st["last"] = e["text"].clone();
+            st["progress"] = Value::Null; // it may say why a transfer stopped; one that goes on reports again
+        }
         "received" => st["received"] = json!({ "from": e["from"], "paths": e["paths"] }),
-        "sent" => st["last"] = json!(format!("Sent {} file(s).", e["files"])),
+        // "sent" only means offered: progress and a notice say how it went.
+        // Engines before the shared clipboard don't send this one.
+        "clipboard" if matches!(e["what"].as_str(), Some("text" | "picture" | "files")) => {
+            st["arrived"] = json!({ "from": e["from"].as_str().unwrap_or("a device"), "what": e["what"],
+                "count": e["count"].as_u64().unwrap_or(1), "at": now_ms() });
+        }
         "progress" => {
-            st["progress"] = json!({ "direction": e["direction"], "name": e["name"], "done": e["done"], "total": e["total"] });
+            st["progress"] = json!({ "direction": e["direction"], "name": e["name"], "done": e["done"], "total": e["total"],
+                "clipboard": e["clipboard"] == true, "at": now_ms() });
             if e["done"] == e["total"] {
                 st["progress"] = Value::Null; // the "notice" that follows says how it ended
             }
@@ -526,9 +566,28 @@ fn read_switch_line(st: &mut Value, e: &Value) {
     }
 }
 
+/// A paired device of View's, and how many of its windows show this screen now.
+fn viewer(st: &mut Value, e: &Value, change: i64) {
+    if !st["paired"].is_array() {
+        st["paired"] = json!([]);
+    }
+    let list = st["paired"].as_array_mut().unwrap();
+    let i = list.iter().position(|d| d["id"] == e["id"]).unwrap_or_else(|| {
+        list.push(json!({ "id": e["id"], "watching": 0 }));
+        list.len() - 1
+    });
+    list[i]["name"] = e["name"].clone();
+    list[i]["watching"] = json!((list[i]["watching"].as_i64().unwrap_or(0) + change).max(0));
+}
+
 /// Keeps what the page shows from the host's JSON events: its link, a pairing question or code, and the last event.
 fn read_host_line(st: &mut Value, line: &str) {
-    let Ok(e) = serde_json::from_str::<Value>(line) else { return };
+    let Ok(e) = serde_json::from_str::<Value>(line) else {
+        if line.contains(NO_ACCESS) {
+            st["noAccess"] = json!(true);
+        }
+        return;
+    };
     if e.get("type").is_some() {
         return read_switch_line(st, &e);
     }
@@ -538,11 +597,15 @@ fn read_host_line(st: &mut Value, line: &str) {
         "pair_request" => st["ask"] = json!({ "id": e["id"], "name": name, "code": e["code"] }),
         "pair_code" => st["code"] = json!({ "name": name, "code": e["code"] }),
         "paired" => {
+            // The devices paired earlier come this way too, at each start: no news.
+            if !st["code"].is_null() || st["last"] == "Accepted." {
+                st["last"] = json!(format!("Paired: {name}"));
+            }
             st["code"] = Value::Null;
-            st["last"] = json!(format!("Paired: {name}"));
+            viewer(st, &e, 0);
         }
-        "watching" => st["last"] = json!(format!("{name} is watching")),
-        "left" => st["last"] = json!(format!("{name} left")),
+        "watching" => viewer(st, &e, 1),
+        "left" => viewer(st, &e, -1),
         "pairing_locked" => st["last"] = json!("Too many wrong codes: pairing is off until sharing restarts."),
         // in_use: its ports are taken, usually by the iView window, which shares its own screen while open.
         "problem" if e["in_use"] == true => st["last"] = json!("Another copy of View is already sharing this screen. Close the iView window and try again."),
@@ -732,7 +795,15 @@ mod tests {
         assert!(st["code"].is_null() && st["last"] == "Paired: WAJED");
         read_host_line(&mut st, "not json");
         read_host_line(&mut st, r#"{"event":"watching","id":"ab12","name":"WAJED"}"#);
-        assert_eq!(st["last"], "WAJED is watching");
+        assert_eq!(st["paired"], json!([{ "id": "ab12", "name": "WAJED", "watching": 1 }]));
+        read_host_line(&mut st, r#"{"event":"left","id":"ab12","name":"WAJED"}"#);
+        read_host_line(&mut st, r#"{"event":"left","id":"ab12","name":"WAJED"}"#);
+        assert_eq!(st["paired"][0]["watching"], 0);
+        let mut start = json!({});
+        read_host_line(&mut start, r#"{"event":"paired","id":"cd","name":"Tablet"}"#);
+        assert!(start["last"].is_null() && start["paired"][0]["name"] == "Tablet", "paired earlier, not just now");
+        read_host_line(&mut start, "warning: input will be ignored until this app is allowed in System Settings > Privacy & Security > Accessibility");
+        assert_eq!(start["noAccess"], true);
         read_host_line(&mut st, r#"{"event":"problem","fatal":true,"in_use":true,"message":"could not start: Address already in use (os error 48)"}"#);
         assert!(st["last"].as_str().unwrap().starts_with("Another copy of View"));
     }
@@ -773,6 +844,17 @@ sleep 30
         assert_eq!(st["progress"]["done"], 50);
         read_host_line(&mut st, r#"{"type":"progress","direction":"send","name":"/a/b.mov","done":100,"total":100}"#);
         assert!(st["progress"].is_null());
+        read_host_line(&mut st, r#"{"type":"progress","direction":"receive","name":"b.mov","done":5,"total":100,"clipboard":true}"#);
+        assert_eq!(st["progress"]["clipboard"], true);
+        read_host_line(&mut st, r#"{"type":"notice","text":"Sending stopped: x"}"#);
+        assert!(st["progress"].is_null() && st["last"] == "Sending stopped: x");
+        read_host_line(&mut st, r#"{"type":"clipboard","from":"WAJED","what":"files","count":3}"#);
+        assert_eq!((st["arrived"]["what"].as_str(), st["arrived"]["count"].as_u64()), (Some("files"), Some(3)));
+        read_host_line(&mut st, r#"{"type":"clipboard","from":"WAJED","what":"hologram"}"#);
+        read_host_line(&mut st, r#"{"type":"something-new","x":1}"#);
+        assert_eq!(st["arrived"]["what"], "files", "unknown news is left out");
+        read_host_line(&mut st, r#"{"type":"notice","text":"Can't use this computer's mouse and keyboard on others: could not watch input: allow this app in System Settings > Privacy & Security > Accessibility"}"#);
+        assert!(st["noAccess"] == true && st["last"] == "Sending stopped: x");
         let got = r#"{"type":"received","from":"WAJED","paths":["C:\\d\\a b.txt"]}"#;
         read_host_line(&mut st, got);
         assert_eq!(st["received"]["paths"][0], "C:\\d\\a b.txt");
@@ -791,6 +873,8 @@ sleep 30
         assert_eq!(link["last"], "Phone: link ended");
         read_host_line(&mut link, r#"{"type":"devices","devices":[{"controlling":true}]}"#);
         assert!(link["last"].is_null());
+        assert!(addon_action("iswitch".into(), "control".into(), Some(json!(true))).is_err(), "only View has it");
+        assert!(addon_action("iview".into(), "control".into(), Some(json!("yes"))).is_err());
         assert!(engine_send("iswitch", &json!({ "rm": "-rf" })).is_err());
         assert!(engine_send("iswitch", &json!({})).is_err());
         assert_eq!(engine_send("iswitch", &json!({ "refresh": true })).unwrap_err(), "It isn't on.");

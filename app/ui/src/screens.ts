@@ -1,6 +1,6 @@
 // Screens, ported from design/prototype/screens.js. Each takes the view and returns HTML; data comes only from api.ts.
 import type { Drive, Folder, Forecast, Metrics, Plan, State, Check } from './api';
-import { WIN, esc, gb, tb, day, clock, ago, list, icon, appIcon, button, pill, seg, capacity, sparkline, banner, empty, skeletonRows, progress, steps, toggle, forecastChart, dialog } from './ui';
+import { WIN, esc, gb, size, tb, day, clock, ago, list, icon, appIcon, button, pill, seg, capacity, sparkline, banner, empty, skeletonRows, progress, steps, toggle, forecastChart, dialog } from './ui.ts';
 
 export type Route = 'overview' | 'offload' | 'drives' | 'memory' | 'internet' | 'clean' | 'addons' | 'settings' | 'onboarding' | 'popover' | 'widget';
 export type Dialog = { type: 'move' | 'back' | 'check' | 'how' | 'why' | 'apfs' | 'eject' | 'quit-app' | 'clean' | 'trash' | 'desktop' | 'fingit-install' | 'fingit-remove' | 'fingit-pair' | 'addon-remove'; id?: string; drive?: string; plan?: Plan; check?: Check; justRecorded?: boolean };
@@ -592,20 +592,7 @@ export function addons(v: View) {
 function addonPage(v: View, a: NonNullable<State['addons']>[number]) {
   const s = v.s!;
   const row = (title: string, note: string, control: string) => `<div class="row"><div>${title}${note ? `<small>${note}</small>` : ''}</div>${control}</div>`;
-  const share = (a: NonNullable<State['addons']>[number]) => {
-    const sh = a.share;
-    if (!sh?.on) return row(`Share this ${WIN ? 'PC' : 'Mac'}’s screen`, sh?.last ? esc(sh.last) : `Lets your paired devices see this screen, or use it as a monitor. Stays on after a restart until you stop it.`, button('Start sharing', 'addon-share', { id: a.id }));
-    return row('Sharing this screen', sh.url ? `Open on another device: <span class="mono">${esc(sh.url)}</span>` : 'Starting…', button('Stop sharing', 'addon-unshare', { id: a.id }))
-      + (sh.ask ? row(`“${esc(sh.ask.name)}” wants to pair`, `Accept only if it shows <b class="mono">${esc(sh.ask.code)}</b>.`, `<div class="actions">${button('Accept', 'addon-pair-yes', { kind: 'primary', id: a.id })} ${button('Decline', 'addon-pair-no', { id: a.id })}</div>`) : '')
-      + (sh.code ? row(`Pairing code for “${esc(sh.code.name)}”`, 'Type this code on that device.', `<span class="mono" style="font:var(--type-title)">${esc(sh.code.code)}</span>`) : '')
-      + (sh.last ? row('', esc(sh.last), '') : '');
-  };
-  // shortcut: watching another device and Switch's controls still open their own window; they move into this page
-  // when the View and Switch engines offer headless control (asked for 16 Dec).
-  const body = a.id === 'iswitch' ? switchPage(a, row) : `<section><div class="group">
-      ${a.canShare ? share(a) : ''}
-      ${row('Watch another device', 'Shows a computer or phone that shares its screen with View.', button(a.running ? 'Viewer open' : 'Open viewer', 'addon-open', { id: a.id, disabled: a.running }))}
-    </div></section>`;
+  const body = a.id === 'iswitch' ? switchPage(a, row) : viewPage(a, row);
   return header(a.name, '') + `<div class="page-body"><div class="form">
     ${s.addonError ? `<p class="field-error" role="alert">${esc(s.addonError)}</p>` : ''}
     ${body}
@@ -613,39 +600,87 @@ function addonPage(v: View, a: NonNullable<State['addons']>[number]) {
   </div></div>`;
 }
 
-/** Switch, run by iStash: on/off, pairing, the devices and which screen edge leads to each, and sending files. */
-function switchPage(a: NonNullable<State['addons']>[number], row: (title: string, note: string, control: string) => string) {
+type Addon = NonNullable<State['addons']>[number];
+type Row = (title: string, note: string, control: string) => string;
+
+/** A device that asks to pair, and what saying yes allows. */
+const askRow = (a: Addon, row: Row, allows: string) => a.share?.ask ? row(`“${esc(a.share.ask.name)}” wants to pair`, `Accept only if it shows <b class="mono">${esc(a.share.ask.code)}</b>. ${allows}`,
+  `<div class="actions">${button('Accept', 'addon-pair-yes', { kind: 'primary', id: a.id })} ${button('Decline', 'addon-pair-no', { id: a.id })}</div>`) : '';
+
+/** macOS doesn't let the engine use the mouse and keyboard; it looks again only when it starts. */
+const accessRow = (a: Addon, row: Row, title: string) => a.share?.noAccess ? row(`${title} ${pill('warn', 'Not allowed')}`, 'Turn on iStash in Accessibility (add it with + if it isn’t listed), then press Try again.',
+  `<div class="actions">${button('Open Accessibility…', 'open', { kind: 'primary', id: 'accessibility' })} ${button('Try again', 'addon-restart', { id: a.id })}</div>`) : '';
+
+/** View: this computer to another one, and other devices to this one. */
+function viewPage(a: Addon, row: Row) {
+  const sh = a.share, on = !!sh?.on, here = WIN ? 'PC' : 'Mac', paired = sh?.paired ?? [];
+  const control = `<input type="checkbox" class="switch" role="switch" data-action="view-control" data-id="${esc(a.id)}" ${a.control ? 'checked' : ''} aria-label="Allow control of this ${here}">`;
+  return `<section><h2>Use another computer</h2><div class="group">
+      ${row('See and control another computer', 'Opens a window that lists the computers sharing their screen. You can control the ones that allow it.', button(a.running ? 'Show viewer' : 'Open viewer', 'addon-open', { kind: 'primary', id: a.id }))}
+      ${a.running && !on ? row(`The viewer can share this ${here} too`, 'While it is open, it has its own “Share this screen” switch for paired devices.', '') : ''}
+    </div></section>
+    ${a.canShare ? `<section><h2>Let others use this ${here}</h2><div class="group">
+      ${on ? row(`Sharing this screen ${pill('ok', 'On')}`, sh?.url ? `In View on the other device, pick this ${here}. Or open <span class="mono">${esc(sh.url)}</span> in its browser.` : 'Starting…', button('Stop sharing', 'addon-unshare', { id: a.id }))
+        : row(`Share this ${here}’s screen ${sh?.ended ? pill('warn', 'Stopped') : ''}`, sh?.last ? esc(sh.last) : 'Your paired devices can see this screen until you stop it, also after a restart.', button('Start sharing', 'addon-share', { id: a.id }))}
+      ${askRow(a, row, a.control ? `It will be able to control this ${here}.` : 'It will be able to see this screen.')}
+      ${sh?.code ? row(`Pairing code for “${esc(sh.code.name)}”`, 'Type this code on that device.', `<span class="mono" style="font:var(--type-title)">${esc(sh.code.code)}</span>`) : ''}
+      ${row('Allow control', a.control ? `Paired devices can use this ${here}’s mouse and keyboard while you share.` : 'Off: paired devices can only watch. On: they can also use the mouse and keyboard.', control)}
+      ${a.control ? accessRow(a, row, 'Others can’t control this Mac yet') : ''}
+      ${on && sh?.last ? row('', esc(sh.last), '') : ''}
+    </div></section>` : ''}
+    ${on && paired.length ? `<section><h2>Paired devices</h2><div class="group">
+      ${paired.map((d) => row(`${esc(d.name)} ${d.watching ? pill('ok', 'Connected now') : ''}`, '', button('Forget', 'view-forget', { id: d.id, label: `Forget ${d.name}` }))).join('')}
+    </div></section>` : ''}`;
+}
+
+/** Switch: what is missing, the devices and which screen edge leads to each, how to add one, and what was copied. */
+function switchPage(a: Addon, row: Row) {
   const sh = a.share, on = !!sh?.on, here = WIN ? 'PC' : 'Mac';
   const sides = ['left', 'right', 'above', 'below'] as const;
   const devices = sh?.devices ?? [];
+  const linked = devices.filter((d) => d.controlling || d.controlledBy);
   const placeOf = (d: (typeof devices)[number]) => d.place ?? { side: d.side, of: 'self' };
   // Each device sits on one side of this computer or of another device (phone above the laptop), so chains work.
   const device = (d: (typeof devices)[number]) => {
     const place = placeOf(d);
     // The pointer reaches only one of two connected devices in the same spot.
     const clash = d.controlling && devices.find((o) => o.id !== d.id && o.controlling && placeOf(o).side === place.side && placeOf(o).of === place.of);
-    const note = [d.os, d.online ? 'online' : 'offline', d.trusted ? '' : 'not paired', d.controlledBy ? `controlling this ${here}` : '', clash ? `same place as ${clash.name}, choose another side` : ''].filter(Boolean).join(' · ');
+    const state = d.reconnecting ? 'connects by itself when it is back' : !d.online ? 'not reachable: turn on Switch there' : d.trusted ? '' : 'new: Connect shows a code on both, accept it there';
+    const note = [d.os, state, d.controlledBy ? `controls this ${here}` : '', clash ? `same place as ${clash.name}, choose another side` : ''].filter(Boolean).join(' · ');
     const sideSel = `<label class="sr-only" for="side-${esc(d.id)}">Where ${esc(d.name)} is</label><select id="side-${esc(d.id)}" data-action="switch-place" data-id="${esc(d.id)}">${sides.map((x) => `<option value="${x}" ${place.side === x ? 'selected' : ''}>${x === 'above' || x === 'below' ? `${x[0].toUpperCase()}${x.slice(1)}` : `${x[0].toUpperCase()}${x.slice(1)} of`}</option>`).join('')}</select>`;
     const ofSel = `<label class="sr-only" for="of-${esc(d.id)}">Next to which device</label><select id="of-${esc(d.id)}" data-action="switch-place" data-id="${esc(d.id)}"><option value="self" ${place.of === 'self' ? 'selected' : ''}>this ${here}</option>${devices.filter((o) => o.id !== d.id).map((o) => `<option value="${esc(o.id)}" ${place.of === o.id ? 'selected' : ''}>${esc(o.name)}</option>`).join('')}</select>`;
-    const go = d.controlling || d.reconnecting ? button('Disconnect', 'switch-disconnect', { id: d.id, label: `Disconnect ${d.name}` }) : button('Connect', 'switch-connect', { kind: 'primary', id: d.id, disabled: !d.online, label: `Connect ${d.name}` });
-    const tag = d.active ? pill('ok', 'Pointer here') : d.controlling ? pill('neutral', 'Connected') : d.reconnecting ? pill('warn', 'Reconnecting…') : '';
+    // The engine keeps trying a paired device that is away, so Connect works for it too.
+    const go = d.controlling || d.reconnecting ? button('Disconnect', 'switch-disconnect', { id: d.id, label: `Disconnect ${d.name}` }) : button('Connect', 'switch-connect', { kind: 'primary', id: d.id, disabled: !d.online && !d.trusted, label: `Connect ${d.name}` });
+    const tag = d.active ? pill('ok', 'Pointer here') : d.controlling || d.controlledBy ? pill('ok', 'Connected') : d.reconnecting ? pill('warn', 'Reconnecting…') : !d.online ? pill('neutral', 'Away') : '';
     return row(`${esc(d.name)} ${tag}`, esc(note), `<div class="actions">${sideSel} ${ofSel} ${go} ${button('Forget', 'switch-forget', { id: d.id, label: `Forget ${d.name}` })}</div>`);
   };
+  const phone = (d: (typeof devices)[number]) => d.os === 'Android';
+  const add = [
+    devices.some((d) => !phone(d)) ? '' : row('Connect another computer', `Install ${WIN ? 'WinStash (or its Mac version)' : 'iStash (on Windows: WinStash)'} on it, add Switch there and turn it on. Use the same network.`, ''),
+    devices.some(phone) ? '' : row('Connect an Android phone', 'Open the DroidSwitch app on it and allow it in the phone’s Accessibility settings. Use the same Wi-Fi.', ''),
+  ].join('');
+  const clip = sh?.clipboard !== false, got = sh?.arrived, p = sh?.progress;
+  const WHAT = { text: 'Text', picture: 'A picture', files: got?.count === 1 ? 'A file' : `${got?.count} files` };
   return `<section><div class="group">
-      ${row(on ? `Switch is on${sh?.name ? ` as “${esc(sh.name)}”` : ''}` : 'Switch is off', on ? (sh?.remote ? `The mouse and keyboard are on another device. Move past the screen edge to come back.` : `Move the mouse past a screen edge to use the device on that side.`) : `Use this ${here}’s mouse and keyboard on your other devices, and copy and paste between them.`,
+      ${row(on ? 'Switch is on' : `Switch is off ${sh?.ended ? pill('warn', 'Stopped') : ''}`, on ? (sh?.noAccess ? 'One permission is missing.' : sh?.remote ? 'The mouse and keyboard are on another device. Move past the screen edge to come back.' : linked.length ? 'Move the mouse past a screen edge to use the device on that side.' : `${sh?.name ? `Other devices see this ${here} as “${esc(sh.name)}”. ` : ''}Connect a device below to start.`) : sh?.last ? esc(sh.last) : `Use one mouse and keyboard on all your devices, and copy and paste between them.`,
         on ? button('Turn off', 'addon-unshare', { id: a.id }) : button('Turn on', 'addon-share', { kind: 'primary', id: a.id }))}
-      ${sh?.ask ? row(`“${esc(sh.ask.name)}” wants to pair`, `Accept only if it shows <b class="mono">${esc(sh.ask.code)}</b>.`, `<div class="actions">${button('Accept', 'addon-pair-yes', { kind: 'primary', id: a.id })} ${button('Decline', 'addon-pair-no', { id: a.id })}</div>`) : ''}
-      ${on && sh?.public ? row('Other devices may not reach this PC', 'Windows has this network marked Public. If it is your own network, open its properties, choose Private network, then turn Switch off and on.', button('Network settings…', 'open', { id: 'network' })) : ''}
-      ${on ? row('Copy and paste between devices', sh?.clipboard === false ? 'Off. Files still go across.' : 'Text you copy here can be pasted on your connected devices, and back.',
-        sh?.clipboard === false ? button('Turn on', 'switch-clipboard', { id: 'on', label: 'Turn on copy and paste' }) : button('Turn off', 'switch-clipboard', { id: 'off', label: 'Turn off copy and paste' })) : ''}
-      ${sh?.progress ? row(`${sh.progress.direction === 'send' ? 'Sending' : 'Receiving'} ${esc(sh.progress.name.split(/[\\/]/).pop() ?? '')}`, `${gb(sh.progress.done)} of ${gb(sh.progress.total)}`,
-        `<progress max="${sh.progress.total}" value="${sh.progress.done}" aria-label="Transfer progress"></progress>`) : ''}
-      ${sh?.received ? row(esc(sh.received.paths.length === 1 ? sh.received.paths[0].split(/[\\/]/).pop()! : `${sh.received.paths.length} files`), `Received from ${esc(sh.received.from)}`, button(WIN ? 'Show in Explorer' : 'Show in Finder', 'switch-show-received')) : ''}
-      ${sh?.last ? row('', esc(sh.last), '') : ''}
+      ${on ? accessRow(a, row, 'This Mac’s mouse and keyboard can’t be used yet') : ''}
+      ${on && sh?.public ? row(`Other devices may not reach this PC ${pill('warn', 'Public network')}`, 'Windows has this network marked Public. If it is your own network, open its properties, choose Private network, then press Try again.', `<div class="actions">${button('Network settings…', 'open', { id: 'network' })} ${button('Try again', 'addon-restart', { id: a.id })}</div>`) : ''}
+      ${askRow(a, row, 'You can then use one mouse and keyboard on both.')}
+      ${on && sh?.last ? row('', esc(sh.last), '') : ''}
     </div></section>
     ${on ? `<section><h2>Devices</h2><div class="group">
-      ${devices.length ? devices.map(device).join('') : row('No devices found yet', 'Turn on Switch on your other devices, on the same network.', '')}
-      ${row('', '', `<div class="actions">${button('Search again', 'switch-refresh')} ${button('Send files…', 'switch-send-files', { disabled: !devices.some((d) => d.controlling), title: 'Sends to the device the pointer was on last' })}</div>`)}
+      ${devices.map(device).join('')}
+      ${add}
+      ${row('', devices.length ? '' : 'Nothing found yet. A device shows up here by itself.', `<div class="actions">${button('Search again', 'switch-refresh')} ${button('Send files…', 'switch-send-files', { disabled: !linked.length, title: 'Sends to the device the pointer was on last' })}</div>`)}
+    </div></section>
+    <section><h2>Copy and paste</h2><div class="group">
+      ${row('Copy and paste between devices', clip ? 'Text, pictures and files: copy on one device, paste on any other. Devices with an older Switch take text only.' : 'Off: nothing you copy leaves this computer. Send files… still works.',
+        clip ? button('Turn off', 'switch-clipboard', { id: 'off', label: 'Turn off copy and paste' }) : button('Turn on', 'switch-clipboard', { id: 'on', label: 'Turn on copy and paste' }))}
+      ${/* shortcut: a stopped incoming transfer isn't reported, so one silent for 5 minutes is hidden; drop when the engine says it. */ p && Date.now() - (p.at ?? 0) < 300e3 ? row(`${p.direction === 'send' ? 'Sending' : 'Receiving'} ${esc(p.name.split(/[\\/]/).pop() ?? '')}`, `${size(p.done)} of ${size(p.total)}${p.clipboard && p.direction !== 'send' ? '. You can paste when it is done.' : ''}`,
+        `<progress max="${p.total}" value="${p.done}" aria-label="Transfer progress"></progress>`) : ''}
+      ${clip && got ? row(`${WHAT[got.what]} from ${esc(got.from)}`, `Arrived ${ago(got.at) === 'now' ? 'just now' : ago(got.at)}.`, '') : ''}
+      ${sh?.received ? row(esc(sh.received.paths.length === 1 ? sh.received.paths[0].split(/[\\/]/).pop()! : `${sh.received.paths.length} files`), `Received from ${esc(sh.received.from)}`, button(WIN ? 'Show in Explorer' : 'Show in Finder', 'switch-show-received')) : ''}
     </div></section>` : ''}`;
 }
 
