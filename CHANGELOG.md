@@ -5,6 +5,10 @@ updates installed copies through the app itself.
 
 ## Unreleased
 
+Nothing yet.
+
+## 0.1.113 - 26 Dec 2026
+
 ### Fixed
 - **WinStash sees new versions.** Settings shows a Download button for the new installer; before, checking for updates
   failed with "couldn't reach its update page" whenever there was one.
