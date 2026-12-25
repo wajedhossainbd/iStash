@@ -40,8 +40,7 @@ session worktrees under `.claude/worktrees/` hold nothing unmerged and can be re
   on the laptop (hash checked, linked to the Mac and the phone), installed with this branch's `installs_the_published_switch`.
   WinStash there is still 0.1.105: pressing Update for Switch in it would put 0.0.9 back until the next release.
 - **To finish:** GitHub had no Mac runner on 25 Dec (release run 51813511881 for PR 32 and signing run 51815247074 were
-  queued). When Switch 0.0.10 for Mac is signed, check it, pin it with `version: "0.0.10"` in `addons.rs`, then ask
-  the owner before merging. The Mac side has no such bug, so its 0.0.9 is fine meanwhile.
+  queued). Signed on 26 Dec, checked, and pinned for the Mac and Windows; the owner approved the merge.
 - The tucked edge widget ran an endless animation: WebKit used about 21% of a core for it, 1.2% without (same small
   window, measured on the Mac). The hidden popover also stopped polling. Not yet measured in the installed app.
 - Clicked through every page in 8 mock states (Mac and Windows wording): no errors, no overflow.
