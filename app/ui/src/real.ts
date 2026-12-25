@@ -69,7 +69,9 @@ export function createReal(invoke: Invoke): Api {
     const same = (a: Drive[], b: Drive[]) => JSON.stringify(a.map((d) => [d.id, d.connected, d.free, d.problem])) === JSON.stringify(b.map((d) => [d.id, d.connected, d.free, d.problem]));
     if (!same(next, s.drives)) { s.drives = next; emit(); }
   };
-  const pollDrives = () => invoke<(Volume & { name: string })[]>('volumes').then((v) => { vols = v.map((x) => ({ ...x, id: x.name })); refreshDrives(); }, () => { /* keep the last list */ });
+  // The popover is closed most of the day; it reads again the moment it opens.
+  const asleep = () => light && document.hidden;
+  const pollDrives = async () => asleep() ? undefined : invoke<(Volume & { name: string })[]>('volumes').then((v) => { vols = v.map((x) => ({ ...x, id: x.name })); refreshDrives(); }, () => { /* keep the last list */ });
 
   let scanning: Promise<void> | null = null;
   const scan = (quiet = false) => scanning ??= (async () => {
@@ -150,10 +152,10 @@ export function createReal(invoke: Invoke): Api {
     const pct = (x: number) => all > 0 ? Math.round((x / all) * 100) : 0;
     s.sys = { user: d ? pct(d[0] + d[3]) : 0, system: d ? pct(d[1]) : 0, idle: d ? pct(d[2]) : 100, uptime: r.uptime, awake: r.awake, screenOn: r.screenOn, desktopIcons: r.desktopIcons };
   }, () => {});
-  const pollNet = () => invoke<NetInfo | null>('net_info').then((info) => { s.net!.info = info; emit(); }, () => {});
+  const pollNet = async () => asleep() ? undefined : invoke<NetInfo | null>('net_info').then((info) => { s.net!.info = info; emit(); }, () => {});
   pollNet();
   setInterval(pollNet, 30e3);
-  const pollMem = () => invoke<Reading | null>('memory').then(async (r) => {
+  const pollMem = async () => asleep() ? undefined : invoke<Reading | null>('memory').then(async (r) => {
     if (light && !document.hidden) { if (isPopover) await pollSys(); s.sensors = await invoke<State['sensors']>('sensors').catch(() => s.sensors); }
     await pollIo();
     Object.assign(s.net!, read<{ test: SpeedTest | null; history: SpeedTest[] }>('stowaway.net', { test: s.net!.test, history: s.net!.history })); // a test run in another window
@@ -173,6 +175,7 @@ export function createReal(invoke: Invoke): Api {
   }, () => { /* keep the last reading */ });
   pollMem();
   setInterval(pollMem, 2000);
+  if (light) document.addEventListener('visibilitychange', () => { pollMem(); pollDrives(); pollNet(); });
   if (!light) pollJobs().then(() => { if (s.jobs.length) jobTimer ??= setInterval(() => pollJobs().catch(() => {}), 1000); }, () => {});
   if (!light) {
     invoke('set_guard', { on: s.settings.ejectGuard }).catch(() => {});
