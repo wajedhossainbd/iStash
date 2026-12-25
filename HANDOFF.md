@@ -43,6 +43,16 @@ session worktrees under `.claude/worktrees/` hold nothing unmerged and can be re
 - Not tested by hand with 0.0.6: pointer speed Mac to laptop, two-finger scroll laptop to Mac, and Mac + laptop + phone
   together (the phone needs the new DroidSwitch build, installed over USB by the iSwitch session).
 
+### 25 Dec 2026: pointer stuck in the Mac's corner; background power use
+- Cause was in Switch 0.0.9 on Windows (iSwitch PR 52, notes in that repo's HANDOFF). Fixed in 0.0.10, which is already
+  on the laptop (hash checked, linked to the Mac and the phone), installed with this branch's `installs_the_published_switch`.
+  WinStash there is still 0.1.105: pressing Update for Switch in it would put 0.0.9 back until the next release.
+- **To finish:** GitHub had no Mac runner on 25 Dec (release run 51813511881 for PR 32 and signing run 51815247074 were
+  queued). Signed on 26 Dec, checked, and pinned for the Mac and Windows; the owner approved the merge.
+- The tucked edge widget ran an endless animation: WebKit used about 21% of a core for it, 1.2% without (same small
+  window, measured on the Mac). The hidden popover also stopped polling. Not yet measured in the installed app.
+- Clicked through every page in 8 mock states (Mac and Windows wording): no errors, no overflow.
+
 ### 23 Dec 2026: 0.1.97 released (PR #29), on the Mac and the laptop with Switch 0.0.8 and View 0.1.4
 - After the update Switch came back on by itself on the laptop and linked to the Mac.
 - Why Switch and View lag from the laptop: the TV box advertises the home network (192.168.0.0/24) in Tailscale, and
