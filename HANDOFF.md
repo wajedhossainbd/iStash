@@ -12,15 +12,19 @@ identifier still use the old name on purpose; see "Names that must not change" b
 |---|---|
 | Rust engine (`crates/stowaway-core`, `crates/stowaway-cli`) | Done for v0.1: scan, rules, mover with journal and crash recovery, drives, eject guard, metrics, forecast. Hardened with fault-injection tests (T16). |
 | App (`app/`, Tauri 2) | Shipping. Overview, Offload, Drives (cable map and per-drive pages), Memory (apps by memory and CPU, Focus), Internet (speed test), Clean, Settings, menu-bar panel (with fan control and app shortcuts), edge widget, notch island, camera window. Runs the engine itself; there is no separate login agent yet. |
-| Releases | Published automatically from `main`. Latest: **0.1.83** (19 Dec: Switch 0.0.6, View 0.1.3); earlier **0.1.48** (WinStash Fingit for Windows 1.1.1), **0.1.45** (signed Fingit 1.1.1 for Mac; 0.1.40 WinStash Phone unlock; 0.1.38 pairing inside iStash; 0.1.30 Phone unlock with Fingit; 0.1.27 added Record now for older moves; 0.1.25 added Check and apps' own storage settings; 0.1.20 is the first signed with the iStash certificate). Release numbers follow workflow runs, so pull-request checks skip numbers (no 0.1.23 or 0.1.24). Installed copies update themselves. |
+| Releases | Published automatically from `main`. Latest: **0.1.113** (26 Dec, first beta); earlier **0.1.83** (19 Dec: Switch 0.0.6, View 0.1.3), **0.1.48** (WinStash Fingit for Windows 1.1.1), **0.1.45** (signed Fingit 1.1.1 for Mac; 0.1.40 WinStash Phone unlock; 0.1.38 pairing inside iStash; 0.1.30 Phone unlock with Fingit; 0.1.27 added Record now for older moves; 0.1.25 added Check and apps' own storage settings; 0.1.20 is the first signed with the iStash certificate). Release numbers follow workflow runs, so pull-request checks skip numbers (no 0.1.23 or 0.1.24). Installed copies update themselves. |
 | Repository | [`wajedhossainbd/iStash`](https://github.com/wajedhossainbd/iStash), public, GPL 3.0. `main` is protected against force-pushes and deletion (owner included); normal pushes are allowed. |
-| Owner's Mac | iStash 0.1.83 in `/Applications/iStash.app` with add-ons Switch 0.0.6 and View 0.1.3, Fingit 1.1.1 (signed fingitd, Accessibility granted, S9 paired), fan helper installed, Open at login on. 28 folders live on "Mac 1TB SSD" and "Mac 500 SSD": 5 moved by iStash, the rest linked by hand before it existed. |
+| Owner's Mac | iStash 0.1.113 in `/Applications/iStash.app` with add-ons Switch 0.0.10 and View 0.1.6, Fingit 1.1.1 (signed fingitd, Accessibility granted, S9 paired), fan helper installed, Open at login on. 28 folders live on "Mac 1TB SSD" and "Mac 500 SSD": 5 moved by iStash, the rest linked by hand before it existed. |
 
 Branches: only `main`. Pull requests 1–4 are merged; 5 was closed as a duplicate of Record now (0.1.27). Old
 session worktrees under `.claude/worktrees/` hold nothing unmerged and can be removed. Start new work on a branch from
 `main`.
 
 ## Beta (owner's decision, 26 Dec 2026)
+- **0.1.113 is the first beta** (PRs 33 and 34), on the Mac and the laptop with Switch 0.0.10 and View 0.1.6. Switch is
+  linked between them and the phone. On the Mac, iStash and its WebKit helpers used about 16% of a core over 30 s, 3
+  minutes after start (about 26% in 0.1.105); WebKit's GPU part went from 11.5% to 2.5%.
+- Not in 0.1.113: iSwitch PR 53 (pairing two new devices at the same moment could lose one). Goes in Switch 0.0.11.
 - Launch as a beta first, without an Apple Developer ID. README and the install guide say beta and cover Windows.
 - WinStash's update check failed whenever a newer version existed: `latest.json` has no Windows entry. It now reads the
   version from the Mac entry and offers the installer's download. Not yet tried in a running WinStash.
@@ -46,11 +50,10 @@ session worktrees under `.claude/worktrees/` hold nothing unmerged and can be re
 ### 25 Dec 2026: pointer stuck in the Mac's corner; background power use
 - Cause was in Switch 0.0.9 on Windows (iSwitch PR 52, notes in that repo's HANDOFF). Fixed in 0.0.10, which is already
   on the laptop (hash checked, linked to the Mac and the phone), installed with this branch's `installs_the_published_switch`.
-  WinStash there is still 0.1.105: pressing Update for Switch in it would put 0.0.9 back until the next release.
 - **To finish:** GitHub had no Mac runner on 25 Dec (release run 51813511881 for PR 32 and signing run 51815247074 were
   queued). Signed on 26 Dec, checked, and pinned for the Mac and Windows; the owner approved the merge.
 - The tucked edge widget ran an endless animation: WebKit used about 21% of a core for it, 1.2% without (same small
-  window, measured on the Mac). The hidden popover also stopped polling. Not yet measured in the installed app.
+  window, measured on the Mac). The hidden popover also stopped polling. Installed app: see Beta above.
 - Clicked through every page in 8 mock states (Mac and Windows wording): no errors, no overflow.
 
 ### 23 Dec 2026: 0.1.97 released (PR #29), on the Mac and the laptop with Switch 0.0.8 and View 0.1.4
