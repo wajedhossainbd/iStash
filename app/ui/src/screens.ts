@@ -538,8 +538,8 @@ export function settings(v: View) {
       ${st.island ? row('Island glow', '', seg('island-glow', [['amber', 'Amber'], ['blue', 'Blue'], ['pink', 'Pink'], ['green', 'Green'], ['white', 'White'], ['rgb', 'RGB']], st.islandGlow)) : ''}
       ${st.island ? row('Island stays for', '', `${seg('island-secs', [['3', '3 s'], ['5', '5 s'], ['8', '8 s']], String(st.islandSecs))} ${button('Show it', 'island-test')}`) : ''}
       ${row('Check for updates automatically', '', sw('updates', 'Check for updates automatically'))}
-      ${row(`Version ${esc(s.version)}`, s.update.available ? `Version ${esc(s.update.available)} is available. iStash restarts to finish.` : s.update.checked ? `This is the latest version. Checked ${ago(s.update.checked)}.` : '',
-        s.update.available ? button(s.update.busy ? 'Updating…' : `Update to ${esc(s.update.available)}`, 'install-update', { kind: 'primary', disabled: s.update.busy }) : button(s.update.busy ? 'Checking…' : 'Check now', 'check-update', { disabled: s.update.busy }))}
+      ${row(`Version ${esc(s.version)}`, s.update.available ? `Version ${esc(s.update.available)} is available. ${WIN ? 'Open the downloaded installer; it replaces this version.' : 'iStash restarts to finish.'}` : s.update.checked ? `This is the latest version. Checked ${ago(s.update.checked)}.` : '',
+        s.update.available ? button(s.update.busy ? 'Updating…' : `${WIN ? 'Download' : 'Update to'} ${esc(s.update.available)}`, 'install-update', { kind: 'primary', disabled: s.update.busy }) : button(s.update.busy ? 'Checking…' : 'Check now', 'check-update', { disabled: s.update.busy }))}
     </div></section>
     <section><h2>Permissions</h2>${permRows(s)}</section>
     <section><h2>Moving</h2><div class="group">

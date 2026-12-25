@@ -9,6 +9,7 @@ import { getVersion } from '@tauri-apps/api/app';
 import { check, type Update } from '@tauri-apps/plugin-updater';
 import { relaunch } from '@tauri-apps/plugin-process';
 import type { Theme } from './api';
+import { WIN } from './ui';
 
 export const setTheme = (t: Theme) => Promise.all([setAppTheme(t === 'system' ? null : t), invoke('appearance_checked', { theme: t })]);
 export const openTarget = (target: string) => invoke('open_target', { target });
@@ -42,5 +43,12 @@ export async function fitPopover(el: HTMLElement | null) {
 let found: Update | null = null;
 export const appVersion = () => getVersion();
 /** The newer version's number, or null when this is the latest. */
-export async function checkUpdate() { found = await check(); return found?.version ?? null; }
-export async function installUpdate() { if (!found) throw new Error('No update was found. Nothing was changed.'); await found.downloadAndInstall(); await relaunch(); }
+// shortcut: releases have no signed Windows update package yet, so WinStash reads the Mac entry for the version number and
+// opens the installer's download. Drop both WIN branches when latest.json has windows-x86_64.
+export async function checkUpdate() { found = await check(WIN ? { target: 'darwin-aarch64' } : undefined); return found?.version ?? null; }
+export async function installUpdate() {
+  if (!found) throw new Error('No update was found. Nothing was changed.');
+  if (WIN) return void await openTarget('winstash-setup');
+  await found.downloadAndInstall();
+  await relaunch();
+}

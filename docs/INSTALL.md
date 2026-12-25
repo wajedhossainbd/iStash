@@ -3,6 +3,8 @@
 iStash runs on **macOS 14 Sonoma or newer**, on a Mac with **Apple Silicon** (M1 or later). To check, open
 Apple menu › About This Mac: the chip should say Apple M1, M2, M3, M4 or later.
 
+On a Windows PC, install [WinStash](#windows-winstash) instead.
+
 There are two ways to install it. The first is quicker and shows no warnings.
 
 ## Way 1: one command (recommended)
@@ -69,6 +71,24 @@ there; to quit completely, right-click the menu-bar icon and choose **Quit iStas
 login** so drive warnings and cleaning schedules keep working after a restart.
 
 <br clear="right">
+
+## Windows (WinStash)
+
+WinStash is the same app for **64-bit Windows**, tested on Windows 11. It needs no administrator rights to install.
+
+1. Download [**WinStash-setup.exe**](https://github.com/wajedhossainbd/iStash/releases/latest/download/WinStash-setup.exe) and open it.
+2. Windows may say **"Windows protected your PC"**, because the installer isn't code-signed yet. Click **More info**,
+   then **Run anyway**.
+3. WinStash opens, then stays in the notification area next to the clock.
+
+**Drives:** app data can move to an NTFS drive. exFAT and FAT32 can't hold links.
+
+**Updating:** when a new version is ready, **Settings** shows a **Download** button. Open the installer it downloads; it
+replaces the old version and keeps your settings. Versions up to 0.1.107 can't see new ones: download the installer
+from the link above once.
+
+**Uninstalling:** first use **Bring back** on any folder you want on this PC again, then remove WinStash in Windows
+Settings › Apps › Installed apps.
 
 ## Updates
 

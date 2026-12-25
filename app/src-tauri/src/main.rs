@@ -77,6 +77,7 @@ fn open_target(target: &str) -> Result<(), String> {
         "system-settings" => "ms-settings:".to_string(),
         "activity-monitor" => "taskmgr.exe".to_string(),
         "system-information" => "msinfo32.exe".to_string(),
+        "winstash-setup" => "https://github.com/wajedhossainbd/iStash/releases/latest/download/WinStash-setup.exe".to_string(),
         "journal" if journal.exists() => {
             // Explorer opens with the journal selected.
             let ok = win::cmd("explorer.exe").arg(format!("/select,{}", journal.display())).spawn().is_ok();
