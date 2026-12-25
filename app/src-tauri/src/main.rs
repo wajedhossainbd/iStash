@@ -249,6 +249,7 @@ fn show_main(app: &AppHandle) {
     let _ = app.set_activation_policy(tauri::ActivationPolicy::Regular);
     if let Some(w) = app.get_webview_window("main") {
         let _ = w.show();
+        let _ = w.unminimize();
         let _ = w.set_focus();
     }
 }
@@ -275,7 +276,10 @@ fn main() {
     }
     let builder = tauri::Builder::default();
     #[cfg(windows)]
-    let builder = builder.plugin(tauri_plugin_notification::init());
+    let builder = builder
+        // First, so a second start only shows the open window (macOS does this by itself).
+        .plugin(tauri_plugin_single_instance::init(|app, _, _| show_main(app)))
+        .plugin(tauri_plugin_notification::init());
     builder
         // Size and position only: closing hides the window, and a remembered "hidden" would launch with no window.
         .plugin(

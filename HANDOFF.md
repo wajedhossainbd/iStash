@@ -51,12 +51,14 @@ session worktrees under `.claude/worktrees/` hold nothing unmerged and can be re
   S9+ together, places kept; the phone was linked again 1 s after its app came back.
 - Pins Switch 0.0.8 and View 0.1.4. The laptop's Wi-Fi is Private since 23 Dec, so the Mac reaches it over Wi-Fi.
 - Not tested: pointer, scrolling and files between devices by hand, the received-file notification, Mac to laptop.
-- **Next release** (branch `claude/feat/switch-009`): Switch 0.0.9 (dials over the shared network, not a VPN subnet route)
+- **Next** (branch `claude/fix/winstash-one-copy`): opening WinStash twice started a second copy, which ended the first
+  one's Switch and View. Now it shows the open window; tested on the laptop (running, closed to the tray, minimized).
+- **Released as 0.1.105** (PR #31, 25 Dec), on the Mac and the laptop: Switch 0.0.9 (dials over the shared network, not a VPN subnet route)
   and View 0.1.6 (slow links, picture back after the Windows lock screen, opens on Intel Macs). Windows files are pinned;
   so are the signed Mac files. The Mac side of View 0.1.6 works from the pinned file. Tested through WinStash on
   the laptop on 24 Dec: update, restart, killed WinStash, the Switch link to the Mac, View at 64-70 fps, and the picture
-  back after a 3 second lock. Not tested: Switch 0.0.9 on the Mac, the Mac dialing the laptop, pointer and files by hand.
-  Ask the owner before merging PR #31.
+  back after a 3 second lock. Both sides run Switch 0.0.9 and are linked.
+  Not tested: the Mac dialing the laptop, pointer and files by hand.
 - WinStash was found closed on the laptop on 24 Dec. Likely cause: the test scripts started it from a scheduled task,
   which by default ends its program when the laptop goes to battery (the charger was off at 11:08 on 23 Dec). Not
   proven. The scripts now set `-DontStopIfGoingOnBatteries -ExecutionTimeLimit 0`; a normal start is not affected.

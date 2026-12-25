@@ -45,6 +45,8 @@ updates installed copies through the app itself.
   1.1.0 no longer stops halfway when Fingit's service is running.
 
 ### Fixed
+- **Opening WinStash again shows the window that is already open.** It started a second copy, which stopped the first
+  one's Switch and View.
 - **WinStash uses much less CPU while open.** It kept listing every running program on its window's own thread.
 - **Phone unlock works when the Mac's display is asleep.** The first key press after a phone unlock only woke the
   screen, so the unlock was lost and you had to type the password. Fingit 1.1.2 checks that the lock screen took the
