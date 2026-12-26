@@ -595,6 +595,7 @@ function addonPage(v: View, a: NonNullable<State['addons']>[number]) {
   const body = a.id === 'iswitch' ? switchPage(a, row) : viewPage(a, row);
   return header(a.name, '') + `<div class="page-body"><div class="form">
     ${s.addonError ? `<p class="field-error" role="alert">${esc(s.addonError)}</p>` : ''}
+    ${a.update ? `<section><div class="group">${row(`${esc(a.name)} ${esc(a.version)} is ready`, 'Until you update, some of this page may not work.', s.addonBusy === a.id ? '<span class="secondary">Working…</span>' : button('Update', 'addon-install', { kind: 'primary', id: a.id, label: `Update ${a.name}` }))}</div></section>` : ''}
     ${body}
     <p class="tertiary" style="font:var(--type-caption)">${esc(a.name)} ${a.version ? esc(a.version) : ''} · <a href="#/addons">Add-ons</a></p>
   </div></div>`;
@@ -617,11 +618,12 @@ function viewPage(a: Addon, row: Row) {
   const control = `<input type="checkbox" class="switch" role="switch" data-action="view-control" data-id="${esc(a.id)}" ${a.control ? 'checked' : ''} aria-label="Allow control of this ${here}">`;
   return `<section><h2>Use another computer</h2><div class="group">
       ${row('See and control another computer', 'Opens a window that lists the computers sharing their screen. You can control the ones that allow it.', button(a.running ? 'Show viewer' : 'Open viewer', 'addon-open', { kind: 'primary', id: a.id }))}
-      ${a.running && !on ? row(`The viewer can share this ${here} too`, 'While it is open, it has its own “Share this screen” switch for paired devices.', '') : ''}
     </div></section>
     ${a.canShare ? `<section><h2>Let others use this ${here}</h2><div class="group">
       ${on ? row(`Sharing this screen ${pill('ok', 'On')}`, sh?.url ? `In View on the other device, pick this ${here}. Or open <span class="mono">${esc(sh.url)}</span> in its browser.` : 'Starting…', button('Stop sharing', 'addon-unshare', { id: a.id }))
         : row(`Share this ${here}’s screen ${sh?.ended ? pill('warn', 'Stopped') : ''}`, sh?.last ? esc(sh.last) : 'Your paired devices can see this screen until you stop it, also after a restart.', button('Start sharing', 'addon-share', { id: a.id }))}
+      ${sh?.noScreen ? row(`This Mac’s screen can’t be shown yet ${pill('warn', 'Not allowed')}`, 'Turn on iStash in Screen Recording (add it with + if it isn’t listed), then press Try again.',
+        `<div class="actions">${button('Open Screen Recording…', 'open', { kind: 'primary', id: 'screen-recording' })} ${button('Try again', 'addon-restart', { id: a.id })}</div>`) : ''}
       ${askRow(a, row, a.control ? `It will be able to control this ${here}.` : 'It will be able to see this screen.')}
       ${sh?.code ? row(`Pairing code for “${esc(sh.code.name)}”`, 'Type this code on that device.', `<span class="mono" style="font:var(--type-title)">${esc(sh.code.code)}</span>`) : ''}
       ${row('Allow control', a.control ? `Paired devices can use this ${here}’s mouse and keyboard while you share.` : 'Off: paired devices can only watch. On: they can also use the mouse and keyboard.', control)}
@@ -677,7 +679,7 @@ function switchPage(a: Addon, row: Row) {
     <section><h2>Copy and paste</h2><div class="group">
       ${row('Copy and paste between devices', clip ? 'Text, pictures and files: copy on one device, paste on any other. Devices with an older Switch take text only.' : 'Off: nothing you copy leaves this computer. Send files… still works.',
         clip ? button('Turn off', 'switch-clipboard', { id: 'off', label: 'Turn off copy and paste' }) : button('Turn on', 'switch-clipboard', { id: 'on', label: 'Turn on copy and paste' }))}
-      ${/* shortcut: a stopped incoming transfer isn't reported, so one silent for 5 minutes is hidden; drop when the engine says it. */ p && Date.now() - (p.at ?? 0) < 300e3 ? row(`${p.direction === 'send' ? 'Sending' : 'Receiving'} ${esc(p.name.split(/[\\/]/).pop() ?? '')}`, `${size(p.done)} of ${size(p.total)}${p.clipboard && p.direction !== 'send' ? '. You can paste when it is done.' : ''}`,
+      ${/* Switch before 0.0.11 doesn't report a stopped incoming transfer: one silent for 5 minutes is hidden. */ p && Date.now() - (p.at ?? 0) < 300e3 ? row(`${p.direction === 'send' ? 'Sending' : 'Receiving'} ${esc(p.name.split(/[\\/]/).pop() ?? '')}`, `${size(p.done)} of ${size(p.total)}${p.clipboard && p.direction !== 'send' ? '. You can paste when it is done.' : ''}`,
         `<progress max="${p.total}" value="${p.done}" aria-label="Transfer progress"></progress>`) : ''}
       ${clip && got ? row(`${WHAT[got.what]} from ${esc(got.from)}`, `Arrived ${ago(got.at) === 'now' ? 'just now' : ago(got.at)}.`, '') : ''}
       ${sh?.received ? row(esc(sh.received.paths.length === 1 ? sh.received.paths[0].split(/[\\/]/).pop()! : `${sh.received.paths.length} files`), `Received from ${esc(sh.received.from)}`, button(WIN ? 'Show in Explorer' : 'Show in Finder', 'switch-show-received')) : ''}

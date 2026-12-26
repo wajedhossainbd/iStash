@@ -88,6 +88,7 @@ test('Switch and View pages say what is going on in every designed state', async
   const three = await page('switch-three');
   assert.ok(!three.includes('Connect another computer') && three.includes('A picture from Pixel 7'));
   assert.match(await page('switch-denied'), /Open Accessibility/);
+  assert.match(await page('view-noscreen'), /Open Screen Recording/);
   assert.match(await page('switch-copying'), /420 MB of 1.2 GB/);
   assert.doesNotMatch(await page('switch-copying', (sh) => { sh.progress.at -= 6 * 60e3; }), /420 MB/, 'a silent transfer is not shown for ever');
   assert.doesNotMatch(await page('switch-clipoff'), /Text from Laptop/);

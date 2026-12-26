@@ -156,8 +156,9 @@ export interface State {
   /** The i* family add-ons (iView, iSwitch, iRemote): available = a bundle exists for this system. */
   addons?: { id: string; name: string; blurb: string; version: string; available: boolean; installed: boolean; running: boolean;
     /** canShare: this add-on can share this computer (View); share: that sharing's link, pairing question or code. */
+    /** The copy installed isn't the version this iStash was made for. */ update?: boolean;
     canShare?: boolean; /** View: paired devices may also use this computer's mouse and keyboard. */ control?: boolean;
-    share?: { on: boolean; /** Its engine stopped by itself; `last` may say why. */ ended?: boolean; /** macOS doesn't let it use the mouse and keyboard. */ noAccess?: boolean; url?: string;
+    share?: { on: boolean; /** Its engine stopped by itself; `last` may say why. */ ended?: boolean; /** macOS doesn't let it use the mouse and keyboard. */ noAccess?: boolean; /** macOS doesn't let it see the screen. */ noScreen?: boolean; url?: string;
       /** View: devices that may open this screen, and in how many windows each has it open now. */
       paired?: { id: string; name: string; watching: number }[];
       /** Switch: the last copy that arrived from another device. */
@@ -359,6 +360,7 @@ export const ADDON_STATES = {
   'view-watched': { on: true, url: LINK, paired: [{ id: 'a', name: 'Laptop', watching: 1 }, { id: 'b', name: 'Pixel 7', watching: 0 }] },
   'view-control': { on: true, url: LINK, paired: [{ id: 'a', name: 'Laptop', watching: 1 }, { id: 'b', name: 'Pixel 7', watching: 0 }] },
   'view-denied': { on: true, noAccess: true, url: LINK, paired: [{ id: 'a', name: 'Laptop', watching: 1 }] },
+  'view-noscreen': { on: false, ended: true, noScreen: true, last: 'macOS does not allow it' },
   'view-ended': { on: false, ended: true, last: 'Another copy of View is already sharing this screen. Close the iView window and try again.' },
 } satisfies Record<string, Share>;
 
