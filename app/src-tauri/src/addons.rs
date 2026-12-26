@@ -37,20 +37,20 @@ const ADDONS: &[Addon] = &[
         id: "iview",
         name: "View",
         blurb: "See and control your other computers from here, and let them use this one.",
-        version: "0.1.6",
-        mac: ("iview-macos-0.1.6.tar.gz", "12e8f983199147d6f12d9661edb076f3c9c91e63e41abf2e7caf278a24f7d513"),
+        version: "0.1.7",
+        mac: ("iview-macos-0.1.7.tar.gz", "eae03468e5c34438cae34b42bc7413b84cde4a16cb46769ecf2c9bbc8b772708"),
         // Windows has no code signing yet; the SHA-256 pin is the check. iview-app.exe sorts before iview.exe, so
         // it is the app that Open starts.
-        win: ("iview-windows-0.1.6.tar.gz", "79d7fee2023d131c10c6ac74283d4f31e5efaa695e2d32ed9a0e86391b3b77e0"),
+        win: ("iview-windows-0.1.7.tar.gz", "214000ec8eb3248a5a280a9f3ff075cd83e651a3bb565ddb651cbf7af21e7059"),
         host: "iview",
     },
     Addon {
         id: "iswitch",
         name: "Switch",
         blurb: "One mouse and keyboard for all your devices. Drag files and copy and paste between them.",
-        version: "0.0.10",
-        mac: ("iswitch-macos-0.0.10.tar.gz", "dab045016cc651f45ad8861b81aef57e08ae2e473b27128a6aae0e27de2622d1"),
-        win: ("iswitch-windows-0.0.10.tar.gz", "060a88de88c90fb09e73be394d829d84ce8a00bc101f40a0d5b456a60325350a"),
+        version: "0.0.11",
+        mac: ("iswitch-macos-0.0.11.tar.gz", "c4a7ef5b29305228d9ea7d4e5a1da386d24aba1fd74c778857ae0e5d8ae7f5e6"),
+        win: ("iswitch-windows-0.0.11.tar.gz", "34b45c412175044fcecd4ee78bc52a9ebc6ce3d80c535663bfe77a3707eb5dfa"),
         host: "iswitch-engine",
     },
     Addon {

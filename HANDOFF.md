@@ -24,7 +24,13 @@ session worktrees under `.claude/worktrees/` hold nothing unmerged and can be re
 - **0.1.113 is the first beta** (PRs 33 and 34), on the Mac and the laptop with Switch 0.0.10 and View 0.1.6. Switch is
   linked between them and the phone. On the Mac, iStash and its WebKit helpers used about 16% of a core over 30 s, 3
   minutes after start (about 26% in 0.1.105); WebKit's GPU part went from 11.5% to 2.5%.
-- Not in 0.1.113: iSwitch PR 53 (pairing two new devices at the same moment could lose one). Goes in Switch 0.0.11.
+- **Next release (branch `claude/feat/seamless-ui`): Switch 0.0.11 and View 0.1.7.** Tested on 26 Dec: all tests on the Mac
+  and the laptop; `scripts/e2e` between the two over Wi-Fi with the release engines, 21 of 21; Chrome on the Mac used the
+  laptop through View's release host (mouse, wheel, English and Bangla typing, held keys let go when the viewer dies).
+  Not tested: a real Paste in Finder and Explorer, View's own window in full screen, controlling the Mac with View 0.1.7,
+  the phone together with both computers.
+- Limits: View has no sound, can't use Ctrl+Alt+Del, UAC prompts or the Windows lock screen, and copies files from the
+  watched computer at about 5 MB/s (Switch does 15-30 MB/s).
 - Launch as a beta first, without an Apple Developer ID. README and the install guide say beta and cover Windows.
 - WinStash's update check failed whenever a newer version existed: `latest.json` has no Windows entry. It now reads the
   version from the Mac entry and offers the installer's download. Not yet tried in a running WinStash.
