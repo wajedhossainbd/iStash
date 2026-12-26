@@ -98,6 +98,7 @@ fn open_target(target: &str) -> Result<(), String> {
         "login-items" => vec!["x-apple.systempreferences:com.apple.LoginItems-Settings.extension"],
         "privacy" => vec!["x-apple.systempreferences:com.apple.preference.security?Privacy_FilesAndFolders"],
         "accessibility" => vec!["x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility"],
+        "screen-recording" => vec!["x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture"],
         "disk-utility" => vec!["-b", "com.apple.DiskUtility"],
         "system-settings" => vec!["-b", "com.apple.systempreferences"],
         "activity-monitor" => vec!["-b", "com.apple.ActivityMonitor"],

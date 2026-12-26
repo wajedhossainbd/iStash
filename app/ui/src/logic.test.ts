@@ -1,13 +1,15 @@
 // Run with `npm test` (node's own runner, no extra dependencies).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { gb, list, ago, forWindows } from './ui.ts';
+import { gb, list, ago, size, forWindows } from './ui.ts';
 import { toFolder } from './real.ts';
-import { createMock, toDrives, toForecast, type Reading, type Volume } from './api.ts';
+import { addons, type Ui } from './screens.ts';
+import { ADDON_STATES, createMock, toDrives, toForecast, type Reading, type Volume } from './api.ts';
 
 test('formatting', () => {
   assert.equal(gb(31.2e9), '31.2 GB');
   assert.equal(gb(412e9), '412 GB');
+  assert.deepEqual([size(1024), size(50e6), size(1.2e9)], ['2 KB', '50 MB', '1.2 GB']);
   assert.equal(list(['Claude', 'Xcode', 'hermes']), 'Claude, Xcode and hermes');
   assert.equal(ago(Date.now() - 2 * 864e5), '2 days ago');
 });
@@ -72,4 +74,25 @@ test('an app’s own setting comes with steps; the link move stays available', a
 test('WinStash wording swaps Mac words but not code', () => {
   assert.equal(forWindows('<b data-action="open-main">Open iStash</b> on this Mac, Show in Finder'),
     '<b data-action="open-main">Open WinStash</b> on this PC, Show in File Explorer');
+});
+
+test('Switch and View pages say what is going on in every designed state', async () => {
+  const page = async (name: string, change?: (share: any) => void) => {
+    const s = await createMock(name as 'normal').state(), addon = name.startsWith('switch-') ? 'iswitch' : 'iview';
+    change?.(s.addons!.find((a) => a.id === addon)!.share);
+    return addons({ s, m: null, down: false, icon: () => null, ui: { route: 'addons', addon } as Ui });
+  };
+  for (const name of Object.keys(ADDON_STATES)) assert.doesNotMatch(await page(name), /undefined|NaN|\[object/, name);
+  const none = await page('switch-none');
+  assert.ok(none.includes('Connect another computer') && none.includes('Connect an Android phone'));
+  const three = await page('switch-three');
+  assert.ok(!three.includes('Connect another computer') && three.includes('A picture from Pixel 7'));
+  assert.match(await page('switch-denied'), /Open Accessibility/);
+  assert.match(await page('view-noscreen'), /Open Screen Recording/);
+  assert.match(await page('switch-copying'), /420 MB of 1.2 GB/);
+  assert.doesNotMatch(await page('switch-copying', (sh) => { sh.progress.at -= 6 * 60e3; }), /420 MB/, 'a silent transfer is not shown for ever');
+  assert.doesNotMatch(await page('switch-clipoff'), /Text from Laptop/);
+  assert.match(await page('switch-one', (sh) => { delete sh.arrived; }), /Copy and paste between devices/, 'an older engine sends no arrivals');
+  assert.doesNotMatch(await page('view-off'), /data-action="view-control"[^>]*checked/, 'control is off until turned on');
+  assert.match(await page('view-control'), /data-action="view-control"[^>]*checked/);
 });

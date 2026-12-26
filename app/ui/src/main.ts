@@ -220,6 +220,9 @@ const actions: Record<string, (id: string) => unknown> = {
   'addon-open': (id) => api.addon(id, 'open'),
   'addon-share': (id) => api.addon(id, 'share'),
   'addon-unshare': (id) => api.addon(id, 'unshare'),
+  // An engine asks for its permissions only when it starts.
+  'addon-restart': async (id) => { await api.addon(id, 'unshare'); await api.addon(id, 'share'); },
+  'view-forget': (id) => api.addon('iview', 'send', { forget: id }),
   'addon-pair-yes': (id) => api.addon(id, 'pair-yes'),
   'addon-pair-no': (id) => api.addon(id, 'pair-no'),
   // Switch: data-id is "<device id>"; the engine is always iswitch.
@@ -274,6 +277,7 @@ document.addEventListener('change', async (e) => {
   if (a === 'setting') await api.set(id as 'login', el.checked);
   else if (a === 'setting-select') await api.set('warnAt', +el.value);
   else if (a === 'switch-place') await api.addon('iswitch', 'send', { place: id, side: (document.getElementById(`side-${id}`) as HTMLSelectElement).value, of: (document.getElementById(`of-${id}`) as HTMLSelectElement).value });
+  else if (a === 'view-control') await api.addon('iview', 'control', el.checked);
   else if (a === 'pick-drive') ui.onboardDrive = id;
   else if (a === 'speed-server') await api.setSpeedServer(el.value);
 

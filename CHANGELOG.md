@@ -5,7 +5,23 @@ updates installed copies through the app itself.
 
 ## Unreleased
 
-Nothing yet.
+### Added
+- **Copy on one device, paste on another** (Switch 0.0.11): text, pictures, files and folders, on every linked Mac and
+  Windows computer. Up to 200 MB is ready to paste at once; more comes when the pointer moves to that device. What a
+  password manager copies stays where it is, and the Switch page can turn this off.
+- **View is a full remote desktop** (View 0.1.7): use the other computer's mouse and keyboard, in any language, with
+  Alt+Tab, Cmd+Tab and the Windows key in full screen. The pointer follows your hand at once, and a bar at the top has
+  full screen, special keys, View only and the connection quality.
+- **Copy and paste in View**, both ways, files and folders too. Files dropped on the picture go to Downloads there.
+- The View and Switch pages say what is missing (a macOS permission, for example) and open the right settings page. When
+  a new version of an add-on is ready, its page offers Update.
+
+### Changed
+- **View's window no longer shares this computer** when it is opened from iStash. Only the switch on the View page does.
+- Allowing or stopping control in View works at once, without ending the session.
+
+### Fixed
+- Pairing two new devices with Switch at the same moment could lose one of them.
 
 ## 0.1.113 - 26 Dec 2026
 
